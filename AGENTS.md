@@ -22,6 +22,10 @@ Two projects, one repo (layout borrowed from [shougong](https://github.com/luizn
 - The SPA always calls `/api/*`; the Vite dev server proxies it to the backend and strips the prefix. Same-origin from the browser, so the backend has no CORS config — keep it that way.
 - Spotify user auth for `POST /consolidate` starts in the browser (Authorization Code + PKCE); the backend exchanges the code and holds the login. The Spotify app needs the dev redirect URI registered — see the [Spotify app runbook](docs/runbooks/spotify-app.md).
 
+## Releases
+
+A merge to `master` never publishes. A release is a deliberate `v*` tag cut on an explicit maintainer instruction through the family's [`create-release`](https://github.com/luiznaac/salgadinhos/blob/master/skills/create-release/SKILL.md) flow, which drives `scripts/release.sh`; `.github/workflows/docker-publish.yml` publishes the image only on that tag, and the curated history lives on the [Releases page](https://github.com/luiznaac/label-follower/releases).
+
 ## Config & secrets
 
 Env vars and their dev fixtures: [`.env.example`](.env.example) is the reference; the gitignored `.env` supplies them locally and is loaded into the backend run. There is no `dev-*` fixture — Spotify rejects a fake client secret. The single secrets doc is `docs/salgadinhos/secrets.md` in the salgadinhos repo.
