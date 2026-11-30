@@ -15,11 +15,7 @@ updates:
       - "dependencies"
     ignore:
       - dependency-name: "com.fasterxml.jackson.core:jackson-annotations"
-        versions:
-          - "*"
       - dependency-name: "org.jetbrains.kotlin:kotlin-compiler-embeddable"
-        versions:
-          - "*"
       - dependency-name: "org.flywaydb:flyway-core"
         update-types:
           - "version-update:semver-major"
