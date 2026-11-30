@@ -38,9 +38,10 @@ npm run fe:lint
 npm run fe:test
 npm run fe:build
 npm run check
+node --test tools/dependabot/*.test.mjs
 ```
 
-`npm run check` is the canonical all-checks command: backend detekt and the test suite, the frontend typecheck, lint and tests, then the production build. `npm run be:check` and the full backend suite need Docker for Testcontainers; `npm run be:unit` is the Docker-free lane.
+`npm run check` is the canonical all-checks command: backend detekt and the test suite, the frontend typecheck, lint and tests, then the production build. `npm run be:check` and the full backend suite need Docker for Testcontainers; `npm run be:unit` is the Docker-free lane. `node --test tools/dependabot/*.test.mjs` covers the vendored dependency-update policy under `tools/dependabot/`, which has no backend or frontend lane.
 
 ## How it fits
 
@@ -53,6 +54,7 @@ The backend owns the Spotify integration, the label and track store, and the pla
 - The Consolidate flow creates playlists on the Spotify account the backend holds, so only that account can consolidate.
 - The UI is dark-only, so the primary screenshot is a dark-theme capture; there is no light theme to capture.
 - The repo description, topics and social preview are a one-time page setup; the social preview is a manual upload from the same screenshot — see the [repo page runbook](docs/runbooks/repo-page.md).
+- Dependabot auto-merge needs two repository settings this repo does not encode: native auto-merge enabled, and a ruleset requiring at least one status check (`backend` and `frontend`). Until both exist the workflow holds every PR; see [docs/code-map.md](docs/code-map.md) → Dependabot auto-merge.
 
 ## Docs
 
