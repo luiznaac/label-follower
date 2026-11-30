@@ -28,8 +28,8 @@ Module → key files → seam index for the label-follower monorepo, plus the ap
 
 ### Root tooling — shims and gates
 **Purpose**: one command surface at the repo root and the checks CI and pre-commit run.
-**Files**: `package.json`, `.pre-commit-config.yaml`, `scripts/release.sh`, `.github/workflows/ci.yml`, `.github/workflows/docker-publish.yml`, `.github/release.yml`, `docker-compose.yml`
-**Seam(s)**: **script shims** (`package.json`) delegate to the lane commands (`be:*`, `fe:*`, `check`); **checks seam** (`.pre-commit-config.yaml`) scopes detekt, typecheck and the lane test commands by path; **release seam** (`docker-publish.yml` + `scripts/release.sh`) builds the image with `push: false` on pull requests and publishes immutable semver/short-SHA tags, moving `latest` only on a `v*` release tag cut through the family's `create-release` flow (see [AGENTS.md](../AGENTS.md)) — never on a merge; the curated history lives on the [Releases page](https://github.com/luiznaac/label-follower/releases).
+**Files**: `package.json`, `.pre-commit-config.yaml`, `.github/workflows/ci.yml`, `.github/workflows/docker-publish.yml`, `.github/release.yml`, `docker-compose.yml`
+**Seam(s)**: **script shims** (`package.json`) delegate to the lane commands (`be:*`, `fe:*`, `check`); **checks seam** (`.pre-commit-config.yaml`) scopes detekt, typecheck and the lane test commands by path; **release seam** (`docker-publish.yml` + the `create-release` skill's bundled `release.sh`) builds the image with `push: false` on pull requests and publishes immutable semver/short-SHA tags, moving `latest` only on a `v*` release tag cut through the family's `create-release` flow (see [AGENTS.md](../AGENTS.md)) — never on a merge; the curated history lives on the [Releases page](https://github.com/luiznaac/label-follower/releases).
 
 ### Dependabot auto-merge — vendored policy and workflow
 **Purpose**: let patch, minor and dev-dependency Dependabot PRs merge themselves once the required checks pass, while majors and security updates keep a human.
