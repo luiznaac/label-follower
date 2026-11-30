@@ -10,9 +10,9 @@ plugins {
     id("io.spring.dependency-management") version "1.1.7"
     id("io.kotest") version "0.4.11"
     id("io.gitlab.arturbosch.detekt") version "1.23.8"
-    id("com.github.ben-manes.versions") version "0.51.0"
-    kotlin("jvm") version "2.2.21"
-    kotlin("plugin.spring") version "2.2.21"
+    id("com.github.ben-manes.versions") version "0.67.0"
+    kotlin("jvm") version "2.4.21"
+    kotlin("plugin.spring") version "2.4.21"
 }
 
 group = "com.rafaelfo"
@@ -36,13 +36,13 @@ dependencyManagement {
     }
 }
 
-val exposedVersion = "1.0.0-rc-1"
+val exposedVersion = "1.6.1"
 val flywayVersion = "12.11.0"
 // OpenTelemetry versions come from the environments/kotlin catalog, not Spring Boot's BOM:
 // the BOM pins an older line whose metrics API predates the explicit-bucket view options and
 // whose instrumentation does not match. Both groups are forced below so they move together.
-val otelVersion = "1.67.0"
-val otelInstrumentationVersion = "2.33.1-alpha"
+val otelVersion = "1.68.0"
+val otelInstrumentationVersion = "2.34.0-alpha"
 
 // The build version lands on the classpath so the telemetry resource can read service.version
 // from it (docs/observability.md §1, "Resource attributes") without a generated-code dependency.
@@ -65,9 +65,9 @@ dependencies {
     implementation("com.fasterxml.jackson.module:jackson-module-kotlin")
     implementation("org.jetbrains.kotlin:kotlin-reflect")
     implementation("org.jetbrains.kotlin:kotlin-stdlib-jdk8")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.8.1")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.11.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
-    implementation("com.google.code.gson:gson:2.11.0")
+    implementation("com.google.code.gson:gson:2.15.0")
 
     // Telemetry — OpenTelemetry logs + metrics over OTLP, no traces (see docs/observability.md).
     // The OTel API is plain; the SDK, exporters, appenders and framework instrumentation stay in
@@ -110,10 +110,10 @@ dependencies {
     testImplementation("io.kotest:kotest-framework-engine-jvm:5.9.1")
     testImplementation("io.kotest:kotest-extensions-spring:4.4.3")
     testImplementation("io.kotest:kotest-runner-junit5:5.9.1")
-    testImplementation("io.mockk:mockk:1.13.11")
-    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.8.1")
-    testImplementation("org.testcontainers:mysql:1.21.3")
-    testImplementation("com.lemonappdev:konsist:0.17.3")
+    testImplementation("io.mockk:mockk:1.14.12")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0")
+    testImplementation("org.testcontainers:mysql:1.21.4")
+    testImplementation("com.lemonappdev:konsist:0.18.1")
     testImplementation("io.opentelemetry:opentelemetry-sdk-testing:$otelVersion")
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
     detektPlugins("io.gitlab.arturbosch.detekt:detekt-formatting:1.23.8")
