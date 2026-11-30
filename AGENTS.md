@@ -24,7 +24,7 @@ Two projects, one repo (layout borrowed from [shougong](https://github.com/luizn
 
 ## Releases
 
-A merge to `master` never publishes. A release is a deliberate `v*` tag cut on an explicit maintainer instruction through the family's [`create-release`](https://github.com/luiznaac/salgadinhos/blob/master/skills/create-release/SKILL.md) flow, which drives `scripts/release.sh`; `.github/workflows/docker-publish.yml` publishes the image only on that tag, and the curated history lives on the [Releases page](https://github.com/luiznaac/label-follower/releases).
+A merge to `master` never publishes. A release is a deliberate `v*` tag cut on an explicit maintainer instruction through the family's [`create-release`](https://github.com/luiznaac/salgadinhos/blob/master/skills/create-release/SKILL.md) flow, which ships its own `release.sh`; `.github/workflows/docker-publish.yml` publishes the image only on that tag, and the curated history lives on the [Releases page](https://github.com/luiznaac/label-follower/releases).
 
 ## Config & secrets
 
