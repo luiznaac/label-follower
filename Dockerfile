@@ -29,7 +29,7 @@ RUN npm run build          # -> /fe/dist
 # ---------------------------------------------------------------------------
 # Stage 2 — build the backend jar
 # ---------------------------------------------------------------------------
-FROM eclipse-temurin:17-jdk AS backend
+FROM eclipse-temurin:25-jdk AS backend
 WORKDIR /app
 
 COPY backend/ ./
@@ -43,7 +43,7 @@ RUN --mount=type=cache,target=/root/.gradle \
 # ---------------------------------------------------------------------------
 # Stage 3 — runtime
 # ---------------------------------------------------------------------------
-FROM eclipse-temurin:17-jre
+FROM eclipse-temurin:25-jre
 WORKDIR /app
 
 RUN apt-get update \
