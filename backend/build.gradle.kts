@@ -115,7 +115,7 @@ dependencies {
     testImplementation("org.testcontainers:mysql:1.21.4")
     testImplementation("com.lemonappdev:konsist:0.18.1")
     testImplementation("io.opentelemetry:opentelemetry-sdk-testing:$otelVersion")
-    testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
+    testImplementation("com.squareup.okhttp3:mockwebserver:5.5.1")
     detektPlugins("io.gitlab.arturbosch.detekt:detekt-formatting:1.23.8")
 }
 
