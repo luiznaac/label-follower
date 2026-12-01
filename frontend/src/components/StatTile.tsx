@@ -4,6 +4,7 @@ interface Props {
   label: string;
   value: ReactNode;
   tone?: "default" | "brand" | "muted";
+  testid?: string;
 }
 
 const toneClass: Record<NonNullable<Props["tone"]>, string> = {
@@ -12,9 +13,12 @@ const toneClass: Record<NonNullable<Props["tone"]>, string> = {
   muted: "text-neutral-500",
 };
 
-export function StatTile({ label, value, tone = "default" }: Props) {
+export function StatTile({ label, value, tone = "default", testid }: Props) {
   return (
-    <div className="rounded-lg border border-surface-800 bg-surface-850 px-4 py-3">
+    <div
+      data-testid={testid}
+      className="rounded-lg border border-surface-800 bg-surface-850 px-4 py-3"
+    >
       <p className="text-xs uppercase tracking-wide text-neutral-500">{label}</p>
       <p className={`mt-1 text-lg font-semibold tabular-nums ${toneClass[tone]}`}>{value}</p>
     </div>

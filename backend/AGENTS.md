@@ -108,7 +108,7 @@ Changing a table:
 | `server.port` | `${KTOR_PORT:8120}` — 8120 is label-follower's `api` host port (see the root README's port table); the container overrides it with `--server.port=${API_PORT}`/8080 |
 | `spotify.clientId` | Spotify app client ID (not secret, safe to commit) |
 | `spotify.clientSecret` | `${SPOTIFY_CLIENT_SECRET}` — must be set as an env var, never hardcode a real value |
-| `spotify.authUri` / `spotify.apiUri` | Spotify OAuth token endpoint and API base URL |
+| `spotify.authUri` / `spotify.apiUri` | Spotify OAuth token endpoint and API base URL; env-overridable (`SPOTIFY_AUTH_URI` / `SPOTIFY_API_URI`) so the acceptance run can point both at the in-repo stub ([`scripts/spotify-stub.mjs`](../scripts/spotify-stub.mjs)). `apiUri` must stay a bare origin (no path), as `RafaHttp.buildRequestUrl` requires |
 | `mysql.host` / `mysql.port` / `mysql.user` / `mysql.password` | host/user/password are required in production; the dev file defaults to `localhost`/`8122`/`root`/empty, matching `backend/docker-compose.yml up -d mysql` — 8122 is the block's `mysql` host port. The `-production` profile defaults the port to the fixed internal `3306` instead |
 | `telemetry.service-name` | `${OTEL_SERVICE_NAME:label-follower}` — also the custom meter scope name |
 | `telemetry.endpoint` | `${OTEL_EXPORTER_OTLP_ENDPOINT:}` — dev falls back to `http://localhost:4318`; **required under `production`** (boot fails without it) |
