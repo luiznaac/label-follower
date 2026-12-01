@@ -28,6 +28,28 @@ function rollupOf(input) {
   return null;
 }
 
+// The number of checks the rollup reports. The fallback path treats every check a pull request
+// actually ran as required, so zero checks must stay zero and hold rather than merge.
+export function countChecks(input) {
+  const rollup = rollupOf(input);
+  return rollup ? rollup.length : 0;
+}
+
+// Drop the named checks before summarizing. The auto-merge job runs on `pull_request_target` and
+// its own check run sits on the pull request, so without this the wait loop would see itself as
+// forever in progress. A CheckRun matches by `name` or `workflowName`, a StatusContext by
+// `context`; an unreadable rollup stays unreadable (null) so the caller still fails closed.
+export function excludeChecks(input, names) {
+  const rollup = rollupOf(input);
+  if (!rollup) return null;
+  const ignored = new Set(Array.isArray(names) ? names : []);
+  if (ignored.size === 0) return rollup;
+  return rollup.filter((check) => {
+    if (!check || typeof check !== "object") return true;
+    return ![check.name, check.context, check.workflowName].some((value) => ignored.has(value));
+  });
+}
+
 export function summarizeRollup(input) {
   const rollup = rollupOf(input);
   if (!rollup) return "error";
