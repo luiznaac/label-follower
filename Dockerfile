@@ -29,7 +29,7 @@ RUN npm run build          # -> /fe/dist
 # ---------------------------------------------------------------------------
 # Stage 2 — build the backend jar
 # ---------------------------------------------------------------------------
-FROM eclipse-temurin:25-jdk AS backend
+FROM eclipse-temurin:17-jdk AS backend
 WORKDIR /app
 
 COPY backend/ ./
