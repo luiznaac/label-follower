@@ -66,7 +66,7 @@ dependencies {
     implementation("org.jetbrains.kotlin:kotlin-reflect")
     implementation("org.jetbrains.kotlin:kotlin-stdlib-jdk8")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.11.0")
-    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("com.squareup.okhttp3:okhttp:5.5.1")
     implementation("com.google.code.gson:gson:2.15.0")
 
     // Telemetry — OpenTelemetry logs + metrics over OTLP, no traces (see docs/observability.md).
@@ -115,7 +115,7 @@ dependencies {
     testImplementation("org.testcontainers:mysql:1.21.4")
     testImplementation("com.lemonappdev:konsist:0.18.1")
     testImplementation("io.opentelemetry:opentelemetry-sdk-testing:$otelVersion")
-    testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
+    testImplementation("com.squareup.okhttp3:mockwebserver:5.5.1")
     detektPlugins("io.gitlab.arturbosch.detekt:detekt-formatting:1.23.8")
 }
 
