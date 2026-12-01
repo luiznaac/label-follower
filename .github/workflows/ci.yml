@@ -52,6 +52,8 @@ jobs:
         with:
           node-version: 22
 
-      # The vendored dependency-update policy (tools/dependabot/, from salgadinhos) has no other
-      # gate here: the lane jobs above cover backend and frontend only.
+      # The vendored dependency-update policy (tools/dependabot/, from salgadinhos) and the
+      # in-repo Spotify acceptance stub have no other gate here: the lane jobs cover backend and
+      # frontend only.
       - run: node --test tools/dependabot/*.test.mjs
+      - run: node --test scripts/*.test.mjs

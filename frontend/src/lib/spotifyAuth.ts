@@ -4,23 +4,58 @@
 // authenticated permanently, so this file no longer stores or refreshes any token itself.
 // Same registered redirect URI as before this change (frontend/README.md's Spotify app setup
 // note still applies).
+//
+// `VITE_SPOTIFY_AUTHORIZE_URL` overrides the consent endpoint, so an offline acceptance run
+// points the real "Conectar Spotify" button at the in-repo stub (docs/runbooks/acceptance.md)
+// instead of the live service.
 
 const CLIENT_ID = import.meta.env.VITE_SPOTIFY_CLIENT_ID ?? "5a5af3ea4d104213872ebff79136fcda";
+const DEFAULT_AUTHORIZE_URL = "https://accounts.spotify.com/authorize";
 
-export const SPOTIFY_REDIRECT_URI =
-  import.meta.env.VITE_SPOTIFY_REDIRECT_URI ??
-  `${window.location.origin}${import.meta.env.BASE_URL}callback`;
+export const SCOPES = "playlist-modify-public playlist-modify-private";
 
-const SCOPES = "playlist-modify-public playlist-modify-private";
-const AUTHORIZE_URL = "https://accounts.spotify.com/authorize";
+export function spotifyAuthorizeUrl(): string {
+  return import.meta.env.VITE_SPOTIFY_AUTHORIZE_URL ?? DEFAULT_AUTHORIZE_URL;
+}
 
-/** Redirect to Spotify's consent screen. */
-export function beginSpotifyLogin(): void {
+export function spotifyRedirectUri(): string {
+  return (
+    import.meta.env.VITE_SPOTIFY_REDIRECT_URI ??
+    `${window.location.origin}${import.meta.env.BASE_URL}callback`
+  );
+}
+
+interface AuthorizeRequest {
+  authorizeUrl: string;
+  clientId: string;
+  redirectUri: string;
+  scopes: string;
+}
+
+/** The consent-screen URL; pure so the wiring can be tested without a browser. */
+export function buildAuthorizeUrl({
+  authorizeUrl,
+  clientId,
+  redirectUri,
+  scopes,
+}: AuthorizeRequest): string {
   const params = new URLSearchParams({
-    client_id: CLIENT_ID,
+    client_id: clientId,
     response_type: "code",
-    redirect_uri: SPOTIFY_REDIRECT_URI,
-    scope: SCOPES,
+    redirect_uri: redirectUri,
+    scope: scopes,
   });
-  window.location.assign(`${AUTHORIZE_URL}?${params.toString()}`);
+  return `${authorizeUrl}?${params.toString()}`;
+}
+
+/** Redirect to the consent screen (Spotify, or the acceptance stub via the env override). */
+export function beginSpotifyLogin(): void {
+  window.location.assign(
+    buildAuthorizeUrl({
+      authorizeUrl: spotifyAuthorizeUrl(),
+      clientId: CLIENT_ID,
+      redirectUri: spotifyRedirectUri(),
+      scopes: SCOPES,
+    }),
+  );
 }

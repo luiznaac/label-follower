@@ -39,9 +39,10 @@ npm run fe:test
 npm run fe:build
 npm run check
 node --test tools/dependabot/*.test.mjs
+node --test scripts/*.test.mjs
 ```
 
-`npm run check` is the canonical all-checks command: backend detekt and the test suite, the frontend typecheck, lint and tests, then the production build. `npm run be:check` and the full backend suite need Docker for Testcontainers; `npm run be:unit` is the Docker-free lane. `node --test tools/dependabot/*.test.mjs` covers the vendored dependency-update policy under `tools/dependabot/`, which has no backend or frontend lane.
+`npm run check` is the canonical all-checks command: backend detekt and the test suite, the frontend typecheck, lint and tests, then the production build. `npm run be:check` and the full backend suite need Docker for Testcontainers; `npm run be:unit` is the Docker-free lane. `node --test tools/dependabot/*.test.mjs` covers the vendored dependency-update policy under `tools/dependabot/`; `node --test scripts/*.test.mjs` covers the in-repo Spotify stub used by offline acceptance.
 
 ## How it fits
 
@@ -49,7 +50,7 @@ The backend owns the Spotify integration, the label and track store, and the pla
 
 ## Limits
 
-- Needs a real Spotify app client secret — Spotify rejects a fake value, so there is no dev fixture.
+- Live Spotify needs a real app client secret — it rejects a fake value. Offline acceptance does not: the [acceptance runbook](docs/runbooks/acceptance.md) points the API at the in-repo Spotify stub, which accepts a dev-only fixture secret.
 - The Spotify app, its redirect URI and the client secret are a manual third-party setup — see the [Spotify app runbook](docs/runbooks/spotify-app.md).
 - The Consolidate flow creates playlists on the Spotify account the backend holds, so only that account can consolidate.
 - The UI is dark-only, so the primary screenshot is a dark-theme capture; there is no light theme to capture.
@@ -67,6 +68,7 @@ The backend owns the Spotify integration, the label and track store, and the pla
 - [Frontend coding standards](frontend/CODING_STANDARDS.md) — open it when a React idiom is not enforced by Biome or tsc.
 - [Observability contract](backend/docs/observability.md) — open it before adding or changing anything that emits telemetry.
 - [Spotify app runbook](docs/runbooks/spotify-app.md) — open it when creating the Spotify app, setting the redirect URI or rotating the client secret.
+- [Acceptance runbook](docs/runbooks/acceptance.md) — open it to boot the stack offline (MySQL, Spotify stub, API, SPA) for the dependency-smoke manifest at [`docs/acceptance/dependency-smoke.json`](docs/acceptance/dependency-smoke.json).
 - [Repo page runbook](docs/runbooks/repo-page.md) — open it when the description, topics or social preview need to follow the primary screen.
 
 ## Related projects

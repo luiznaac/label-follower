@@ -22,13 +22,21 @@ Two projects, one repo (layout borrowed from [shougong](https://github.com/luizn
 - The SPA always calls `/api/*`; the Vite dev server proxies it to the backend and strips the prefix. Same-origin from the browser, so the backend has no CORS config — keep it that way.
 - Spotify user auth for `POST /consolidate` starts in the browser (Authorization Code + PKCE); the backend exchanges the code and holds the login. The Spotify app needs the dev redirect URI registered — see the [Spotify app runbook](docs/runbooks/spotify-app.md).
 
+## Acceptance
+
+Surface: **HTTP + Browser**. The dependency-smoke manifest is
+[`docs/acceptance/dependency-smoke.json`](docs/acceptance/dependency-smoke.json); the bootstrap-only
+run story is [docs/runbooks/acceptance.md](docs/runbooks/acceptance.md), which boots MySQL, the
+in-repo Spotify stub ([`scripts/spotify-stub.mjs`](scripts/spotify-stub.mjs)), the API and the SPA
+on the project's ports without a real Spotify app or network.
+
 ## Releases
 
 A merge to `master` never publishes. A release is a deliberate `v*` tag cut on an explicit maintainer instruction through the family's [`create-release`](https://github.com/luiznaac/salgadinhos/blob/master/skills/create-release/SKILL.md) flow, which drives `scripts/release.sh`; `.github/workflows/docker-publish.yml` publishes the image only on that tag, and the curated history lives on the [Releases page](https://github.com/luiznaac/label-follower/releases).
 
 ## Config & secrets
 
-Env vars and their dev fixtures: [`.env.example`](.env.example) is the reference; the gitignored `.env` supplies them locally and is loaded into the backend run. There is no `dev-*` fixture — Spotify rejects a fake client secret. The single secrets doc is `docs/salgadinhos/secrets.md` in the salgadinhos repo.
+Env vars and their dev fixtures: [`.env.example`](.env.example) is the reference; the gitignored `.env` supplies them locally and is loaded into the backend run. Live Spotify still needs the real client secret; the acceptance stub accepts a dev-only fixture (`dev-spotify-client-secret`) and is reached by overriding `SPOTIFY_AUTH_URI`/`SPOTIFY_API_URI` — see the [acceptance runbook](docs/runbooks/acceptance.md). The single secrets doc is `docs/salgadinhos/secrets.md` in the salgadinhos repo.
 
 ## Documentation
 

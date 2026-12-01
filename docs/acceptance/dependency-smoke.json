@@ -1,0 +1,96 @@
+{
+  "manifest_version": 2,
+  "runbook": "docs/runbooks/acceptance.md",
+  "start_url": "http://127.0.0.1:8121/",
+  "intents": [
+    {
+      "id": "dashboard-title",
+      "surface": "Browser",
+      "intent": "the dashboard renders with its heading",
+      "anchor": { "by": "testid", "testid": "dashboard-title" },
+      "expect": { "visible": true, "text": "label-follower" }
+    },
+    {
+      "id": "dashboard-spotify-status",
+      "surface": "Browser",
+      "intent": "the dashboard shows the Spotify account tile",
+      "anchor": { "by": "testid", "testid": "spotify-status" },
+      "expect": { "visible": true }
+    },
+    {
+      "id": "explorer-open",
+      "surface": "Browser",
+      "intent": "opening the explorer for the NCS fixture track",
+      "anchor": { "by": "testid", "testid": "dashboard-title" },
+      "expect": { "visible": true },
+      "action": {
+        "type": "navigate",
+        "url": "http://127.0.0.1:8121/introspect?isrc=USNC10000001"
+      }
+    },
+    {
+      "id": "explorer-track",
+      "surface": "Browser",
+      "intent": "the fixture track card shows the looked-up track",
+      "anchor": { "by": "testid", "testid": "track-card-name" },
+      "expect": { "visible": true, "text": "NCS Track One" }
+    },
+    {
+      "id": "explorer-catalog",
+      "surface": "Browser",
+      "intent": "the label's recent catalog lists both fixture releases",
+      "anchor": { "by": "testid", "testid": "catalog-list-row" },
+      "expect": { "count": 2 }
+    },
+    {
+      "id": "explorer-discover",
+      "surface": "Browser",
+      "intent": "discovering new tracks returns both unknown releases",
+      "anchor": { "by": "testid", "testid": "discover-button" },
+      "expect": { "visible": true, "enabled": true },
+      "action": { "type": "click" },
+      "after": {
+        "anchor": { "by": "testid", "testid": "discover-results-row" },
+        "expect": { "count": 2 }
+      }
+    },
+    {
+      "id": "consolidate-open",
+      "surface": "Browser",
+      "intent": "opening the consolidate screen",
+      "anchor": { "by": "testid", "testid": "discover-button" },
+      "expect": { "visible": true },
+      "action": {
+        "type": "navigate",
+        "url": "http://127.0.0.1:8121/consolidate"
+      }
+    },
+    {
+      "id": "consolidate-connect",
+      "surface": "Browser",
+      "intent": "connecting the backend to the stubbed Spotify account through the consent redirect",
+      "anchor": { "by": "testid", "testid": "connect-spotify" },
+      "expect": { "visible": true, "enabled": true },
+      "action": { "type": "click" }
+    },
+    {
+      "id": "consolidate-connected",
+      "surface": "Browser",
+      "intent": "the backend reports the Spotify account connected",
+      "anchor": { "by": "testid", "testid": "spotify-connected" },
+      "expect": { "visible": true }
+    },
+    {
+      "id": "consolidate-run",
+      "surface": "Browser",
+      "intent": "consolidating builds the new-track playlist and reports success",
+      "anchor": { "by": "testid", "testid": "consolidate-button" },
+      "expect": { "visible": true, "enabled": true },
+      "action": { "type": "click" },
+      "after": {
+        "anchor": { "by": "testid", "testid": "consolidate-success" },
+        "expect": { "visible": true }
+      }
+    }
+  ]
+}

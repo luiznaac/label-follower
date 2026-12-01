@@ -23,7 +23,9 @@ export function Consolidate() {
       {status.isSuccess && status.data.connected && (
         <div className="space-y-5">
           <div className="flex items-center gap-3 text-sm">
-            <span className="text-brand-400">● Spotify conectado</span>
+            <span data-testid="spotify-connected" className="text-brand-400">
+              ● Spotify conectado
+            </span>
             <button
               type="button"
               onClick={() => disconnect.mutate()}
@@ -38,6 +40,7 @@ export function Consolidate() {
             type="button"
             onClick={() => consolidate.mutate()}
             disabled={consolidate.isPending}
+            data-testid="consolidate-button"
             className="rounded-full bg-brand-500 px-5 py-2.5 text-sm font-semibold text-surface-950 transition-colors hover:bg-brand-400 disabled:opacity-50"
           >
             {consolidate.isPending ? "Consolidando…" : "Consolidar todas as gravadoras"}
@@ -50,7 +53,7 @@ export function Consolidate() {
             </p>
           )}
           {consolidate.isSuccess && (
-            <p className="text-sm text-brand-400">
+            <p data-testid="consolidate-success" className="text-sm text-brand-400">
               Pronto — confira as playlists novas no seu Spotify.
             </p>
           )}

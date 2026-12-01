@@ -31,6 +31,12 @@ repos:
         language: system
         files: ^frontend/.*\.(ts|tsx|js|jsx|mjs|cjs)$
         pass_filenames: false
+      - id: test-scripts
+        name: test (scripts)
+        entry: sh -c 'node --test scripts/*.test.mjs'
+        language: system
+        files: ^scripts/.*\.mjs$
+        pass_filenames: false
       - id: test-tools
         name: test (tools dependabot)
         entry: sh -c 'node --test tools/dependabot/*.test.mjs'

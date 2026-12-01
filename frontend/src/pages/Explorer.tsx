@@ -32,7 +32,9 @@ export function Explorer() {
             {track.isError && <ErrorLine error={track.error} />}
             {track.data && (
               <div className="rounded-lg border border-surface-800 bg-surface-850 p-4">
-                <p className="text-neutral-100">{track.data.name}</p>
+                <p data-testid="track-card-name" className="text-neutral-100">
+                  {track.data.name}
+                </p>
                 <p className="font-mono text-xs text-neutral-500">{track.data.isrc}</p>
               </div>
             )}
@@ -45,7 +47,11 @@ export function Explorer() {
             {catalog.isPending && <p className="text-sm text-neutral-500">Buscando…</p>}
             {catalog.isError && <ErrorLine error={catalog.error} />}
             {catalog.data && (
-              <TrackList tracks={catalog.data} empty="O selo não tem lançamentos recentes." />
+              <TrackList
+                testid="catalog-list"
+                tracks={catalog.data}
+                empty="O selo não tem lançamentos recentes."
+              />
             )}
           </section>
 
@@ -55,6 +61,7 @@ export function Explorer() {
                 type="button"
                 onClick={() => discover.mutate(isrc)}
                 disabled={discover.isPending}
+                data-testid="discover-button"
                 className="rounded-md bg-brand-500 px-4 py-2 text-sm font-semibold text-surface-950 transition-colors hover:bg-brand-400 disabled:opacity-40"
               >
                 {discover.isPending ? "Procurando…" : "Descobrir faixas novas"}
@@ -66,6 +73,7 @@ export function Explorer() {
             {discover.isError && <ErrorLine error={discover.error} />}
             {discover.data && (
               <TrackList
+                testid="discover-results"
                 tracks={discover.data}
                 empty="Nada novo — o selo não lançou faixas desconhecidas."
               />

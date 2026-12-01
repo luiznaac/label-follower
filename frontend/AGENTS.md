@@ -27,7 +27,7 @@ node <salgadinhos>/adapters/sandbox/run.mjs --stack node --workspace <repo-root>
 
 ## Spotify auth starts in the browser and finishes on the backend
 
-`POST /consolidate` uses a Spotify login the backend holds. `src/lib/spotifyAuth.ts` only sends the browser to Spotify's consent screen; `pages/SpotifyCallback.tsx` receives the `code` and posts it to `POST /auth/spotify/exchange`, where the backend trades it for a permanent login. The browser never stores a token. The dev server binds `127.0.0.1` specifically (not `localhost`) because Spotify's redirect-URI matching is exact and rejects `http://localhost` — don't "simplify" this to `localhost`.
+`POST /consolidate` uses a Spotify login the backend holds. `src/lib/spotifyAuth.ts` only sends the browser to Spotify's consent screen; `pages/SpotifyCallback.tsx` receives the `code` and posts it to `POST /auth/spotify/exchange`, where the backend trades it for a permanent login. The browser never stores a token. The dev server binds `127.0.0.1` specifically (not `localhost`) because Spotify's redirect-URI matching is exact and rejects `http://localhost` — don't "simplify" this to `localhost`. `VITE_SPOTIFY_AUTHORIZE_URL` overrides the consent endpoint so offline acceptance points the same button at the in-repo stub ([`docs/runbooks/acceptance.md`](../docs/runbooks/acceptance.md)).
 
 ## Label-follower-specific pieces
 
