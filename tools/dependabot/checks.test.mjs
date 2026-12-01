@@ -6,7 +6,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { requiredChecksFromRules, summarizeRollup } from "./checks.mjs";
+import { countChecks, excludeChecks, requiredChecksFromRules, summarizeRollup } from "./checks.mjs";
 
 test("requiredChecksFromRules sums every required-status-checks context", () => {
   const rules = [
@@ -115,4 +115,36 @@ test("an unknown conclusion fails closed as error", () => {
     summarizeRollup([{ __typename: "CheckRun", status: "COMPLETED", conclusion: "MYSTERY" }]),
     "error",
   );
+});
+
+test("countChecks counts the rollup entries and unwraps the gh envelope", () => {
+  assert.equal(countChecks([]), 0);
+  assert.equal(countChecks(undefined), 0);
+  assert.equal(countChecks("nope"), 0);
+  assert.equal(countChecks([{ __typename: "CheckRun" }]), 1);
+  assert.equal(
+    countChecks({ statusCheckRollup: [{ __typename: "CheckRun" }, { __typename: "StatusContext" }] }),
+    2,
+  );
+});
+
+test("excludeChecks drops the named check by name, context or workflow and keeps the rest", () => {
+  const rollup = [
+    { __typename: "CheckRun", name: "auto-merge", status: "IN_PROGRESS", conclusion: null },
+    { __typename: "CheckRun", name: "backend", status: "COMPLETED", conclusion: "SUCCESS" },
+    { __typename: "CheckRun", name: "other", workflowName: "dependabot-auto-merge", status: "COMPLETED" },
+    { __typename: "StatusContext", context: "ci", state: "SUCCESS" },
+  ];
+  assert.deepEqual(excludeChecks(rollup, ["auto-merge", "dependabot-auto-merge"]), [
+    { __typename: "CheckRun", name: "backend", status: "COMPLETED", conclusion: "SUCCESS" },
+    { __typename: "StatusContext", context: "ci", state: "SUCCESS" },
+  ]);
+});
+
+test("excludeChecks unwraps the envelope and fails open on an unreadable rollup", () => {
+  assert.deepEqual(excludeChecks({ statusCheckRollup: [{ name: "keep" }, { name: "drop" }] }, ["drop"]), [
+    { name: "keep" },
+  ]);
+  assert.equal(excludeChecks(undefined, ["auto-merge"]), null);
+  assert.deepEqual(excludeChecks([{ name: "keep" }], []), [{ name: "keep" }]);
 });

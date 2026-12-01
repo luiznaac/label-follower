@@ -135,6 +135,17 @@ test("pending checks merge, because auto-merge waits for green", () => {
   assert.equal(decideAutoMerge(meta({ checksState: "pending" })).decision, "merge");
 });
 
+test("require-green holds a pending check instead of merging", () => {
+  assert.deepEqual(decideAutoMerge(meta({ checksState: "pending", requireGreen: true })), {
+    decision: "hold",
+    reason: "checks pending",
+  });
+});
+
+test("require-green still merges a green update", () => {
+  assert.equal(decideAutoMerge(meta({ checksState: "success", requireGreen: true })).decision, "merge");
+});
+
 test("zero required checks holds", () => {
   assert.deepEqual(decideAutoMerge(meta({ requiredChecks: 0 })), {
     decision: "hold",
@@ -171,10 +182,26 @@ test("parseArgs reads every flag", () => {
       requiredChecks: 2,
       rulesFile: undefined,
       rollupFile: undefined,
+      fallback: false,
+      stateOnly: false,
+      ignoreChecks: [],
       json: true,
       help: false,
     },
   );
+});
+
+test("parseArgs reads --fallback and --state-only", () => {
+  const args = parseArgs(["--fallback", "--state-only"]);
+  assert.equal(args.fallback, true);
+  assert.equal(args.stateOnly, true);
+});
+
+test("parseArgs collects repeated --ignore-check names", () => {
+  assert.deepEqual(parseArgs(["--ignore-check", "auto-merge", "--ignore-check", "dependabot-auto-merge"]).ignoreChecks, [
+    "auto-merge",
+    "dependabot-auto-merge",
+  ]);
 });
 
 test("parseArgs reads --dependency-group", () => {
@@ -311,4 +338,96 @@ test("main prints JSON on --json and exits 2 on a bad flag", () => {
   });
   assert.deepEqual(JSON.parse(lines[0]), { decision: "hold", reason: "major update" });
   assert.equal(main(["--bogus"]), 2);
+});
+
+function fallbackRollup(rollup) {
+  const dir = mkdtempSync(join(tmpdir(), "dependabot-fallback-"));
+  const path = join(dir, "rollup.json");
+  writeFileSync(path, JSON.stringify({ statusCheckRollup: rollup }));
+  return { dir, path };
+}
+
+function fallbackArgs(rollupPath) {
+  return [
+    "--update-type",
+    "version-update:semver-patch",
+    "--dependency-type",
+    "direct:production",
+    "--security",
+    "false",
+    "--fallback",
+    "--rollup-file",
+    rollupPath,
+  ];
+}
+
+test("main --fallback merges only a green rollup with at least one check", () => {
+  const { dir, path } = fallbackRollup([{ __typename: "CheckRun", status: "COMPLETED", conclusion: "SUCCESS" }]);
+  try {
+    const lines = capture(() => assert.equal(main(fallbackArgs(path)), 0));
+    assert.deepEqual(lines, ["decision=merge", "reason=patch update"]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("main --fallback ignores this workflow's own in-progress check", () => {
+  const { dir, path } = fallbackRollup([
+    { __typename: "CheckRun", name: "auto-merge", status: "IN_PROGRESS", conclusion: null },
+    { __typename: "CheckRun", name: "backend", status: "COMPLETED", conclusion: "SUCCESS" },
+  ]);
+  try {
+    const args = [...fallbackArgs(path), "--ignore-check", "auto-merge"];
+    const lines = capture(() => assert.equal(main(args), 0));
+    assert.deepEqual(lines, ["decision=merge", "reason=patch update"]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("main --state-only ignores the named check", () => {
+  const { dir, path } = fallbackRollup([
+    { __typename: "CheckRun", name: "auto-merge", status: "IN_PROGRESS", conclusion: null },
+    { __typename: "CheckRun", name: "backend", status: "COMPLETED", conclusion: "SUCCESS" },
+  ]);
+  try {
+    const args = ["--state-only", "--rollup-file", path, "--ignore-check", "auto-merge"];
+    const lines = capture(() => assert.equal(main(args), 0));
+    assert.deepEqual(lines, ["checks=success"]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("main --fallback holds a pending rollup, because no required checks gate it", () => {
+  const { dir, path } = fallbackRollup([{ __typename: "CheckRun", status: "IN_PROGRESS", conclusion: null }]);
+  try {
+    const lines = capture(() => assert.equal(main(fallbackArgs(path)), 0));
+    assert.deepEqual(lines, ["decision=hold", "reason=checks pending"]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("main --fallback holds an empty rollup as no required checks", () => {
+  const { dir, path } = fallbackRollup([]);
+  try {
+    const lines = capture(() => assert.equal(main(fallbackArgs(path)), 0));
+    assert.deepEqual(lines, ["decision=hold", "reason=no required status checks"]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("main --state-only prints the summarized state for the wait loop", () => {
+  const { dir, path } = fallbackRollup([
+    { __typename: "CheckRun", status: "COMPLETED", conclusion: "SUCCESS" },
+    { __typename: "CheckRun", status: "COMPLETED", conclusion: "SUCCESS" },
+  ]);
+  try {
+    const lines = capture(() => assert.equal(main(["--state-only", "--rollup-file", path]), 0));
+    assert.deepEqual(lines, ["checks=success"]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
