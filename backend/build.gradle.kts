@@ -8,7 +8,7 @@ import java.util.concurrent.TimeUnit
 plugins {
     id("org.springframework.boot") version "3.5.7"
     id("io.spring.dependency-management") version "1.1.7"
-    id("io.kotest") version "0.4.11"
+    id("io.kotest") version "6.2.7"
     id("io.gitlab.arturbosch.detekt") version "1.23.8"
     id("com.github.ben-manes.versions") version "0.67.0"
     kotlin("jvm") version "2.5.0"
