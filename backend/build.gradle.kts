@@ -11,8 +11,8 @@ plugins {
     id("io.kotest") version "0.4.11"
     id("io.gitlab.arturbosch.detekt") version "1.23.8"
     id("com.github.ben-manes.versions") version "0.67.0"
-    kotlin("jvm") version "2.4.21"
-    kotlin("plugin.spring") version "2.4.21"
+    kotlin("jvm") version "2.5.0"
+    kotlin("plugin.spring") version "2.5.0"
 }
 
 group = "com.rafaelfo"
@@ -110,7 +110,7 @@ dependencies {
     testImplementation("io.kotest:kotest-framework-engine-jvm:6.2.7")
     testImplementation("io.kotest:kotest-extensions-spring:6.2.7")
     testImplementation("io.kotest:kotest-runner-junit5:6.2.7")
-    testImplementation("io.mockk:mockk:1.14.12")
+    testImplementation("io.mockk:mockk:1.14.13")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0")
     testImplementation("org.testcontainers:mysql:1.21.4")
     testImplementation("com.lemonappdev:konsist:0.18.1")
