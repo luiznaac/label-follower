@@ -79,7 +79,7 @@ dependencies {
     implementation("io.opentelemetry.instrumentation:opentelemetry-runtime-telemetry:$otelInstrumentationVersion")
     implementation("io.opentelemetry.instrumentation:opentelemetry-spring-webmvc-6.0:$otelInstrumentationVersion")
     implementation("io.opentelemetry.instrumentation:opentelemetry-okhttp-3.0:$otelInstrumentationVersion")
-    implementation("net.logstash.logback:logstash-logback-encoder:8.1")
+    implementation("net.logstash.logback:logstash-logback-encoder:9.0")
 
     // Persistence — MySQL via Exposed, same stack as the sibling Kotlin services
     // (portfolio-2/chameidor). Single Gradle module here (see backend/AGENTS.md "Architecture"),
