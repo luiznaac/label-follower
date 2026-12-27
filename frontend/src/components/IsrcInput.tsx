@@ -1,5 +1,5 @@
-import { useState } from "react";
 import type { FormEvent, KeyboardEvent } from "react";
+import { useState } from "react";
 import { isValidIsrc, normalizeIsrc } from "../lib/isrc.ts";
 
 interface Props {
