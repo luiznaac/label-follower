@@ -1,12 +1,12 @@
 package com.rafaelfo.labelfollower.api
 
-import com.fasterxml.jackson.databind.PropertyNamingStrategies
-import com.fasterxml.jackson.databind.annotation.JsonNaming
 import com.rafaelfo.labelfollower.usecases.health.HealthCheckResult
 import com.rafaelfo.labelfollower.usecases.health.HealthHandler
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RestController
+import tools.jackson.databind.PropertyNamingStrategies
+import tools.jackson.databind.annotation.JsonNaming
 import java.time.LocalDateTime
 
 // The minimal health surface the observability standard assumes: `GET /health` aggregates every
