@@ -36,7 +36,7 @@ dependencyManagement {
     }
 }
 
-val exposedVersion = "1.6.1"
+val exposedVersion = "1.6.2"
 val flywayVersion = "12.11.0"
 // OpenTelemetry versions come from the environments/kotlin catalog, not Spring Boot's BOM:
 // the BOM pins an older line whose metrics API predates the explicit-bucket view options and
