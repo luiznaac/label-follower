@@ -1,7 +1,5 @@
 package com.rafaelfo.labelfollower.api
 
-import com.fasterxml.jackson.databind.ObjectMapper
-import com.fasterxml.jackson.databind.SerializationFeature
 import com.rafaelfo.labelfollower.usecases.health.HealthChecker
 import com.rafaelfo.labelfollower.usecases.health.HealthHandler
 import com.rafaelfo.labelfollower.usecases.health.HealthTelemetry
@@ -12,13 +10,16 @@ import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 import io.opentelemetry.sdk.testing.exporter.InMemoryMetricReader
 import org.springframework.http.MediaType
-import org.springframework.http.converter.json.Jackson2ObjectMapperBuilder
-import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter
+import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.content
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import org.springframework.test.web.servlet.setup.MockMvcBuilders
+import tools.jackson.databind.ObjectMapper
+import tools.jackson.databind.cfg.DateTimeFeature
+import tools.jackson.databind.json.JsonMapper
+import tools.jackson.module.kotlin.KotlinModule
 
 private const val TEST_SERVICE = "test-service"
 
@@ -94,11 +95,12 @@ private fun harness(vararg checkers: HealthChecker): HealthHarness {
     val controller = HealthController(HealthHandler(checkers.toSet(), telemetry))
     // Boot's auto-configuration writes dates as ISO strings; standalone MockMvc defaults to
     // epoch arrays, so mirror the application's Jackson behavior here.
-    val mapper: ObjectMapper = Jackson2ObjectMapperBuilder.json()
-        .featuresToDisable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
+    val mapper: JsonMapper = JsonMapper.builder()
+        .addModule(KotlinModule.Builder().build())
+        .disable(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
         .build()
     val mockMvc = MockMvcBuilders.standaloneSetup(controller)
-        .setMessageConverters(MappingJackson2HttpMessageConverter(mapper))
+        .setMessageConverters(JacksonJsonHttpMessageConverter(mapper))
         .build()
     return HealthHarness(mockMvc, mapper, reader)
 }
