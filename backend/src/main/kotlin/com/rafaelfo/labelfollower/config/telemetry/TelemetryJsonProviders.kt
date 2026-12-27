@@ -3,9 +3,9 @@ package com.rafaelfo.labelfollower.config.telemetry
 import ch.qos.logback.classic.Level
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.pattern.DynamicConverter
-import com.fasterxml.jackson.core.JsonGenerator
 import com.rafaelfo.labelfollower.usecases.telemetry.TelemetryAttributes
 import net.logstash.logback.composite.AbstractJsonProvider
+import tools.jackson.core.JsonGenerator
 import java.time.Instant
 
 /**
@@ -25,46 +25,46 @@ object TelemetryJsonProviders {
 
     class TimestampJsonProvider : AbstractJsonProvider<ILoggingEvent>() {
         override fun writeTo(generator: JsonGenerator, event: ILoggingEvent) {
-            generator.writeStringField("timestamp", Instant.ofEpochMilli(event.timeStamp).toString())
+            generator.writeStringProperty("timestamp", Instant.ofEpochMilli(event.timeStamp).toString())
         }
     }
 
     class ObservedTimestampJsonProvider : AbstractJsonProvider<ILoggingEvent>() {
         override fun writeTo(generator: JsonGenerator, event: ILoggingEvent) {
-            generator.writeStringField("observed_timestamp", Instant.now().toString())
+            generator.writeStringProperty("observed_timestamp", Instant.now().toString())
         }
     }
 
     class SeverityTextJsonProvider : AbstractJsonProvider<ILoggingEvent>() {
         override fun writeTo(generator: JsonGenerator, event: ILoggingEvent) {
-            generator.writeStringField("severity_text", event.level.toString())
+            generator.writeStringProperty("severity_text", event.level.toString())
         }
     }
 
     class SeverityNumberJsonProvider : AbstractJsonProvider<ILoggingEvent>() {
         override fun writeTo(generator: JsonGenerator, event: ILoggingEvent) {
-            generator.writeNumberField("severity_number", SEVERITY_NUMBERS[event.level] ?: 0)
+            generator.writeNumberProperty("severity_number", SEVERITY_NUMBERS[event.level] ?: 0)
         }
     }
 
     class BodyJsonProvider : AbstractJsonProvider<ILoggingEvent>() {
         override fun writeTo(generator: JsonGenerator, event: ILoggingEvent) {
-            generator.writeStringField("body", event.formattedMessage)
+            generator.writeStringProperty("body", event.formattedMessage)
         }
     }
 
     class EventNameJsonProvider : AbstractJsonProvider<ILoggingEvent>() {
         override fun writeTo(generator: JsonGenerator, event: ILoggingEvent) {
             val eventName = event.mdcPropertyMap[TelemetryAttributes.EVENT_NAME] ?: event.formattedMessage
-            generator.writeStringField(TelemetryAttributes.EVENT_NAME, eventName)
+            generator.writeStringProperty(TelemetryAttributes.EVENT_NAME, eventName)
         }
     }
 
     class ResourceJsonProvider : AbstractJsonProvider<ILoggingEvent>() {
         override fun writeTo(generator: JsonGenerator, event: ILoggingEvent) {
-            generator.writeObjectFieldStart("resource")
+            generator.writeObjectPropertyStart("resource")
             for ((key, value) in TelemetryResourceValues.attributes) {
-                generator.writeStringField(key, value)
+                generator.writeStringProperty(key, value)
             }
             generator.writeEndObject()
         }

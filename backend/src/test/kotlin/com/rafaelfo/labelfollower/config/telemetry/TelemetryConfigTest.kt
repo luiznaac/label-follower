@@ -6,7 +6,6 @@ import ch.qos.logback.classic.LoggerContext
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.classic.spi.LoggingEvent
 import ch.qos.logback.core.read.ListAppender
-import com.fasterxml.jackson.core.JsonFactory
 import com.rafaelfo.labelfollower.usecases.telemetry.MetricCatalog
 import com.rafaelfo.labelfollower.usecases.telemetry.TelemetryAttributes
 import io.kotest.assertions.throwables.shouldThrow
@@ -44,6 +43,7 @@ import net.logstash.logback.composite.loggingevent.ThrowableClassNameJsonProvide
 import net.logstash.logback.composite.loggingevent.ThrowableMessageJsonProvider
 import net.logstash.logback.encoder.LoggingEventCompositeJsonEncoder
 import org.slf4j.LoggerFactory
+import tools.jackson.core.json.JsonFactory
 
 private const val SERVICE_NAME = "label-follower"
 
