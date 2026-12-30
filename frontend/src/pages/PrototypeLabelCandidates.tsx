@@ -18,6 +18,9 @@ interface Candidate {
   id: string;
   labelId: string;
   album: string;
+  spotifyAlbumId: string;
+  spotifyTrackId: string;
+  trackName: string;
   artists: string;
   releaseDate: string;
   reportedLabel: string;
@@ -37,6 +40,9 @@ const initialCandidates: Candidate[] = [
     id: "c1",
     labelId: "brainfeeder",
     album: "Neon Drift",
+    spotifyAlbumId: "4a1b2c3d4e5f6g7h8i9j0k",
+    spotifyTrackId: "5a1b2c3d4e5f6g7h8i9j0k",
+    trackName: "Neon Drift",
     artists: "Brandon Coleman",
     releaseDate: "2026-01-16",
     reportedLabel: "Brainfeeder Records",
@@ -48,6 +54,9 @@ const initialCandidates: Candidate[] = [
     id: "c2",
     labelId: "brainfeeder",
     album: "Flute Dreams",
+    spotifyAlbumId: "4b2c3d4e5f6g7h8i9j0k1l",
+    spotifyTrackId: "5b2c3d4e5f6g7h8i9j0k1l",
+    trackName: "Flute Dreams",
     artists: "André 3000",
     releaseDate: "2026-01-23",
     reportedLabel: "Brainfeeder / A24 Music",
@@ -59,6 +68,9 @@ const initialCandidates: Candidate[] = [
     id: "c3",
     labelId: "brainfeeder",
     album: "Cosmic Slop (Deluxe)",
+    spotifyAlbumId: "4c3d4e5f6g7h8i9j0k1l2m",
+    spotifyTrackId: "5c3d4e5f6g7h8i9j0k1l2m",
+    trackName: "Cosmic Slop",
     artists: "Flying Lotus",
     releaseDate: "2026-02-06",
     reportedLabel: "Brainfeeder Music",
@@ -71,6 +83,9 @@ const initialCandidates: Candidate[] = [
     id: "c4",
     labelId: "warp",
     album: "Second Horizon",
+    spotifyAlbumId: "4d4e5f6g7h8i9j0k1l2m3n",
+    spotifyTrackId: "5d4e5f6g7h8i9j0k1l2m3n",
+    trackName: "Second Horizon",
     artists: "Nightmares on Wax",
     releaseDate: "2026-01-09",
     reportedLabel: "Warp Records Ltd",
@@ -82,6 +97,9 @@ const initialCandidates: Candidate[] = [
     id: "c5",
     labelId: "warp",
     album: "Glass Garden",
+    spotifyAlbumId: "4e5f6g7h8i9j0k1l2m3n4o",
+    spotifyTrackId: "5e5f6g7h8i9j0k1l2m3n4o",
+    trackName: "Glass Garden",
     artists: "Broadcast",
     releaseDate: "2026-02-13",
     reportedLabel: "Warp",
@@ -93,6 +111,9 @@ const initialCandidates: Candidate[] = [
     id: "c6",
     labelId: "hyperdub",
     album: "Zero Gravity",
+    spotifyAlbumId: "4f6g7h8i9j0k1l2m3n4o5p",
+    spotifyTrackId: "5f6g7h8i9j0k1l2m3n4o5p",
+    trackName: "Zero Gravity",
     artists: "Kode9",
     releaseDate: "2026-01-20",
     reportedLabel: "Hyperdub Records",
@@ -104,6 +125,9 @@ const initialCandidates: Candidate[] = [
     id: "c7",
     labelId: "hyperdub",
     album: "Signal & Noise",
+    spotifyAlbumId: "4g7h8i9j0k1l2m3n4o5p6q",
+    spotifyTrackId: "5g7h8i9j0k1l2m3n4o5p6q",
+    trackName: "Signal & Noise",
     artists: "Burial",
     releaseDate: "2026-01-30",
     reportedLabel: "Hyperdub / Keysound",
@@ -131,6 +155,29 @@ function normalizeOwner(text: string): string {
     .replace(/\s+/g, " ")
     .trim()
     .toLowerCase();
+}
+
+function SpotifyLinks({ candidate }: { candidate: Candidate }) {
+  return (
+    <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs">
+      <a
+        href={`https://open.spotify.com/album/${candidate.spotifyAlbumId}`}
+        target="_blank"
+        rel="noreferrer"
+        className="font-medium text-brand-400 hover:underline"
+      >
+        Álbum no Spotify ↗
+      </a>
+      <a
+        href={`https://open.spotify.com/track/${candidate.spotifyTrackId}`}
+        target="_blank"
+        rel="noreferrer"
+        className="text-neutral-400 hover:text-brand-400 hover:underline"
+      >
+        Faixa: {candidate.trackName} ↗
+      </a>
+    </div>
+  );
 }
 
 interface VariantProps {
@@ -291,6 +338,7 @@ function QueueVariant({ labels, candidates, onAccept, onReject }: VariantProps) 
                 <p className="text-sm text-neutral-400">
                   {candidate.artists} · {candidate.releaseDate}
                 </p>
+                <SpotifyLinks candidate={candidate} />
               </div>
               <span
                 className={`rounded-full border px-2 py-0.5 text-xs ${evidenceTone[candidate.evidence]}`}
@@ -467,6 +515,7 @@ function TableVariant({ labels, candidates, onAccept, onReject }: VariantProps) 
                   <td className="px-3 py-2">
                     <p className="text-neutral-100">{candidate.album}</p>
                     <p className="text-xs text-neutral-500">{candidate.artists}</p>
+                    <SpotifyLinks candidate={candidate} />
                   </td>
                   <td className="px-3 py-2 font-mono text-xs text-neutral-400">
                     {candidate.releaseDate}
@@ -604,6 +653,7 @@ function CandidateCard({
           <p className="text-xs text-neutral-500">
             {candidate.artists} · {candidate.releaseDate}
           </p>
+          <SpotifyLinks candidate={candidate} />
         </div>
         <span
           className={`rounded-full border px-2 py-0.5 text-xs ${evidenceTone[candidate.evidence]}`}
