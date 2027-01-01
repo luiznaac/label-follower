@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { transitionCandidate } from "../lib/candidates.ts";
 import { isValidIsrc, normalizeIsrc } from "../lib/isrc.ts";
 import { api } from "./client.ts";
-import type { CandidateStatus, LabelCandidate } from "./types.ts";
+import type { CandidateStatus, ConfirmCandidateRequest, LabelCandidate } from "./types.ts";
 
 export const keys = {
   track: (isrc: string) => ["track", isrc] as const,
@@ -82,12 +82,18 @@ export function useCandidates(status: CandidateStatus = "pending") {
   });
 }
 
+export interface ConfirmCandidateVariables {
+  candidateId: number;
+  flags: ConfirmCandidateRequest;
+}
+
 /** POST /label/candidates/{id}/confirm — transitions the row and refreshes the candidate table. */
 export function useConfirmCandidate() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (candidateId: number) => api.confirmCandidate(candidateId),
-    onSuccess: (_data, candidateId) => {
+    mutationFn: ({ candidateId, flags }: ConfirmCandidateVariables) =>
+      api.confirmCandidate(candidateId, flags),
+    onSuccess: (_data, { candidateId }) => {
       markDecided(qc, candidateId, "accepted");
       return qc.invalidateQueries({ queryKey: keys.candidatesAll });
     },

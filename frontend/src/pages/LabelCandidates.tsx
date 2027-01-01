@@ -8,6 +8,8 @@ export function LabelCandidates() {
   const confirm = useConfirmCandidate();
   const reject = useRejectCandidate();
   const [selected, setSelected] = useState<Set<number>>(new Set());
+  const [addAlias, setAddAlias] = useState(true);
+  const [addOwners, setAddOwners] = useState(true);
 
   const candidates = pendingCandidates(candidatesQuery.data ?? []);
   const selectedIds = candidates
@@ -39,7 +41,8 @@ export function LabelCandidates() {
   }
 
   function confirmIds(ids: number[]) {
-    return decide(ids, (id) => confirm.mutateAsync(id));
+    const flags = { addAlias, addOwners };
+    return decide(ids, (id) => confirm.mutateAsync({ candidateId: id, flags }));
   }
 
   function rejectIds(ids: number[]) {
@@ -60,6 +63,22 @@ export function LabelCandidates() {
         <span className="text-neutral-400">
           {selectedIds.length} de {candidates.length} selecionados
         </span>
+        <label className="flex items-center gap-1 text-neutral-300">
+          <input
+            type="checkbox"
+            checked={addAlias}
+            onChange={(event) => setAddAlias(event.target.checked)}
+          />
+          Adicionar apelido
+        </label>
+        <label className="flex items-center gap-1 text-neutral-300">
+          <input
+            type="checkbox"
+            checked={addOwners}
+            onChange={(event) => setAddOwners(event.target.checked)}
+          />
+          Adicionar donos ℗
+        </label>
         <button
           type="button"
           disabled={selectedIds.length === 0 || busy}
