@@ -6,6 +6,7 @@ import okhttp3.Call
 import okhttp3.OkHttpClient
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
+import java.util.concurrent.TimeUnit
 
 /**
  * The one shared outbound client: the OkHttp instrumentation owns `http.client.request.duration`
@@ -18,9 +19,19 @@ class OkHttpConfig(
 
     @Bean
     fun outboundHttpClient(): Call.Factory = OkHttpTelemetry.create(openTelemetry)
-        .createCallFactory(
-            OkHttpClient.Builder()
-                .addInterceptor(RequestIdInterceptor())
-                .build(),
-        )
+        .createCallFactory(outboundOkHttpClient())
 }
+
+internal fun outboundOkHttpClient(): OkHttpClient = OkHttpClient.Builder()
+    .connectTimeout(CONNECT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+    .readTimeout(READ_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+    .writeTimeout(WRITE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+    .callTimeout(CALL_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+    .retryOnConnectionFailure(false)
+    .addInterceptor(RequestIdInterceptor())
+    .build()
+
+private const val CONNECT_TIMEOUT_SECONDS = 10L
+private const val READ_TIMEOUT_SECONDS = 15L
+private const val WRITE_TIMEOUT_SECONDS = 15L
+private const val CALL_TIMEOUT_SECONDS = 30L

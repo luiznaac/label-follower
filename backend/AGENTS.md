@@ -20,8 +20,8 @@ Single Gradle module, `backend/src/main/kotlin/com/rafaelfo/labelfollower/`:
 - **`usecases/`** — business logic as `@Service`/plain classes (`Consolidator`, `LabelIntrospector`, `TrackFinder`), plus **port interfaces** implemented by the integrations layer: `OurInfoGateway` (persisted label/track info), `ExternalInfoGateway` (Spotify lookups for a single track), `UserInfoGateway` (playlist creation on the user's Spotify account), `HealthChecker` (one health component). `usecases/health/HealthHandler` aggregates the checkers, and `usecases/health/HealthTelemetry` owns the `health.check.*` instruments and transition records. `usecases/error/DomainException` holds the bounded failure classes the transport maps to ProblemDetails.
 - **`integrations/`** — implementations of the usecase ports:
   - `integrations/database/` implements `OurInfoGateway` against MySQL via Exposed (`OurInfoGatewayImpl`, plus its `*Table`/`*Entity` classes — see `config/DatabaseConfig.kt` for the connection and the "Database migrations" section for how the schema itself is managed) and `HealthChecker` for the `mysql-connection` component (`MySqlConnectionHealthCheck`).
-  - `integrations/spotify/` implements `ExternalInfoGateway`/`UserInfoGateway` against the real Spotify API (`SpotifyAlbumGateway`, `SpotifyTrackGateway`, `SpotifyLabelGateway`, `SpotifyUserPlaylistGateway`, `SpotifyAuth`, plus `models/`/`responses/` for the Spotify JSON shapes).
-  - `integrations/httputils/` — small OkHttp wrapper (`RafaHttp`) and response helpers shared by the Spotify gateways.
+  - `integrations/spotify/` implements `ExternalInfoGateway`/`UserInfoGateway` against the real Spotify API (`SpotifyAlbumGateway`, `SpotifyTrackGateway`, `SpotifyLabelGateway`, `SpotifyUserPlaylistGateway`, `SpotifyHttpClient` — the adapter-local retry/status policy, `SpotifyAuth`, plus `models/`/`responses/` for the Spotify JSON shapes).
+  - `integrations/httputils/` — the single-attempt OkHttp transport (`RafaHttp`), the shared Jackson mapper/response helpers (`ResponseHelpers`) and the shared client configuration (`OkHttpConfig`).
 - **`models/`** — plain domain data classes, `Label` and `Track`.
 - **`application/`** — `Boot.kt`, the Spring Boot entry point.
 - **`config/`, `profiles/`** — Spring `@Configuration`/`@Profile` setup (`Development.kt`).
@@ -61,7 +61,7 @@ Run `./gradlew detekt` before finishing a change.
 - The wiring lives in [`config/telemetry/`](src/main/kotlin/com/rafaelfo/labelfollower/config/telemetry): SDK build and `@PreDestroy` flush, resource, metric views, redaction, structured events, the servlet correlation filter and its boundary resolver.
 - `usecases/telemetry/` holds the token-free contract constants (`MetricCatalog`, `TelemetryAttributes`) shared by wiring and tests — the OTel **API** is allowed there, the SDK and instrumentation are not.
 - `usecases/telemetry/TelemetryLogging.kt` is the structured `event()` call — SLF4J is allowed there, the SDK is not.
-- `integrations/httputils/OkHttpConfig.kt` is the one shared outbound client: OkHttp instrumentation plus `X-Request-ID` propagation.
+- `integrations/httputils/OkHttpConfig.kt` is the one shared outbound client: OkHttp instrumentation, per-attempt timeouts, transport-level retry disabled and `X-Request-ID` propagation.
 
 ## Testing
 

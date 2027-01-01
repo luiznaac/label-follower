@@ -3,6 +3,9 @@ package com.rafaelfo.labelfollower.integrations.httputils
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.shouldBe
+import okhttp3.OkHttpClient
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
 import java.util.Properties
 
 class RafaHttpTest : StringSpec({
@@ -46,5 +49,46 @@ class RafaHttpTest : StringSpec({
         val requestUrl = buildRequestUrl(apiUri, "v1/me", emptyMap())
 
         requestUrl.encodedPath shouldBe "/v1/me"
+    }
+
+    "sends JSON writes with the application/json content type" {
+        val server = MockWebServer()
+        server.enqueue(MockResponse().setResponseCode(200).setBody("{}"))
+        server.start()
+        try {
+            val response = RafaHttp(OkHttpClient()).post(
+                url = server.url("/v1/playlists").toString(),
+                body = mapOf("name" to "List"),
+                headers = mapOf("Authorization" to "Bearer token"),
+            )
+            val request = server.takeRequest()
+
+            request.getHeader("Content-Type") shouldBe "application/json; charset=utf-8"
+            request.body.readUtf8() shouldBe """{"name":"List"}"""
+            response.close()
+        } finally {
+            server.shutdown()
+        }
+    }
+
+    "returns a failed response without retrying inside the transport" {
+        val server = MockWebServer()
+        server.enqueue(
+            MockResponse().setResponseCode(500).setBody("""{"error":{"status":500,"message":"boom"}}"""),
+        )
+        server.start()
+        try {
+            val response = RafaHttp(OkHttpClient()).post(
+                url = server.url("/v1/playlists").toString(),
+                body = mapOf("name" to "List"),
+                headers = emptyMap(),
+            )
+
+            response.code shouldBe 500
+            server.requestCount shouldBe 1
+            response.close()
+        } finally {
+            server.shutdown()
+        }
     }
 })
