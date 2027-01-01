@@ -306,7 +306,7 @@ private class MutableAuthClock(private var now: Instant) : Clock() {
     }
 }
 
-private class FakeSpotifyAccountStore : SpotifyAccountStore {
+internal class FakeSpotifyAccountStore : SpotifyAccountStore {
     var account: StoredSpotifyAccount? = null
     var failRefreshTokenUpdate: Boolean = false
 

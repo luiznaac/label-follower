@@ -120,4 +120,32 @@ class RedactingMdcFilterTest : StringSpec({
         redacted shouldBe mapOf("cookie" to Redaction.REDACTED)
         redacted.values shouldNotContain "session=abc"
     }
+
+    "redacts token, authorization-header and oauth-code attributes while keeping status codes" {
+        val redacted = Redaction.redact(
+            mapOf(
+                "access_token" to "access-secret",
+                "refresh_token" to "refresh-secret",
+                "Authorization" to "Basic client-secret",
+                "oauth_code" to "oauth-code-secret",
+                "oauth-code" to "oauth-code-secret",
+                "code" to "oauth-code-secret",
+                "http.response.status_code" to "401",
+            ),
+        )
+
+        redacted shouldBe mapOf(
+            "access_token" to Redaction.REDACTED,
+            "refresh_token" to Redaction.REDACTED,
+            "Authorization" to Redaction.REDACTED,
+            "oauth_code" to Redaction.REDACTED,
+            "oauth-code" to Redaction.REDACTED,
+            "code" to Redaction.REDACTED,
+            "http.response.status_code" to "401",
+        )
+        redacted.values shouldNotContain "access-secret"
+        redacted.values shouldNotContain "refresh-secret"
+        redacted.values shouldNotContain "Basic client-secret"
+        redacted.values shouldNotContain "oauth-code-secret"
+    }
 })

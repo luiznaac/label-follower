@@ -8,6 +8,7 @@ import ch.qos.logback.core.read.ListAppender
 import com.rafaelfo.labelfollower.api.ProblemDetailsAdvice
 import com.rafaelfo.labelfollower.usecases.error.ConflictException
 import com.rafaelfo.labelfollower.usecases.error.ResourceNotFoundException
+import com.rafaelfo.labelfollower.usecases.error.UnauthenticatedException
 import com.rafaelfo.labelfollower.usecases.error.UpstreamErrorException
 import com.rafaelfo.labelfollower.usecases.telemetry.MetricCatalog
 import com.rafaelfo.labelfollower.usecases.telemetry.TelemetryAttributes
@@ -25,16 +26,19 @@ import org.slf4j.LoggerFactory
 import org.springframework.context.annotation.Profile
 import org.springframework.context.support.StaticApplicationContext
 import org.springframework.http.HttpStatus
+import org.springframework.http.MediaType
 import org.springframework.http.ProblemDetail
 import org.springframework.http.ResponseEntity
 import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter
 import org.springframework.http.converter.json.ProblemDetailJacksonMixin
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.setup.MockMvcBuilders
 import org.springframework.test.web.servlet.setup.StandaloneMockMvcBuilder
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
+import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RestController
 import org.springframework.web.servlet.mvc.method.annotation.ExceptionHandlerExceptionResolver
 import org.springframework.web.servlet.mvc.support.DefaultHandlerExceptionResolver
@@ -227,6 +231,30 @@ class RequestTelemetryTest : DescribeSpec({
             event.mdcPropertyMap[TelemetryAttributes.ERROR_TYPE] shouldBe "IllegalStateException"
         }
 
+        it("emits the 401 boundary record without the authorization header or oauth code") {
+            val harness = harnessWithAdvice()
+
+            val response = harness.mockMvc.perform(
+                post("/auth/exchange")
+                    .header("Authorization", "Bearer access-token-secret")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("""{"code":"oauth-code-secret","redirectUri":"http://127.0.0.1:8123/callback"}"""),
+            ).andReturn().response
+
+            response.status shouldBe 401
+            val event = events.list.single()
+            event.level shouldBe Level.WARN
+            event.message shouldBe TelemetryAttributes.HTTP_REQUEST_FAILED
+            event.mdcPropertyMap[TelemetryAttributes.ERROR_TYPE] shouldBe TelemetryAttributes.UNAUTHENTICATED
+            val rendered = event.renderedForSecretScan()
+            rendered.contains("access-token-secret") shouldBe false
+            rendered.contains("oauth-code-secret") shouldBe false
+            rendered.contains("Bearer ") shouldBe false
+            event.mdcPropertyMap.keys shouldNotContain "authorization"
+            event.mdcPropertyMap.keys shouldNotContain "code"
+            event.mdcPropertyMap.keys shouldNotContain "request.body"
+        }
+
         it("does not expose a /metrics endpoint") {
             val harness = harness()
 
@@ -299,6 +327,9 @@ private class TelemetryTestController {
 
     @GetMapping("/unexpected")
     fun unexpected(): ResponseEntity<String> = throw IllegalStateException("boom-unexpected")
+
+    @PostMapping("/auth/exchange")
+    fun exchange(): ResponseEntity<String> = throw UnauthenticatedException()
 }
 
 private fun Collection<MetricData>.allAttributeKeys(): List<String> = flatMap { metric ->

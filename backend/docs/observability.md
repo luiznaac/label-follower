@@ -161,7 +161,7 @@ Do **not** parse `traceparent` yet; `X-Request-ID` stays compatible with future 
 
 Enforced at **one pipeline chokepoint**, before export and before the stdout renderer, so the two renderings cannot diverge: a Logback `TurboFilter` here.
 
-- **Never emitted, in either signal:** passwords/passphrases, bearer/refresh/access tokens, API keys, private keys, session ids, `Authorization` / `Cookie` / `Set-Cookie`, credential-bearing connection strings. Key-based, case-insensitive deny-list: the scalar value becomes `[REDACTED]` (the key stays, so presence is visible); a secret-bearing container is dropped.
+- **Never emitted, in either signal:** passwords/passphrases, bearer/refresh/access tokens, OAuth authorization codes, API keys, private keys, session ids, `Authorization` / `Cookie` / `Set-Cookie`, credential-bearing connection strings. Key-based, case-insensitive deny-list: the scalar value becomes `[REDACTED]` (the key stays, so presence is visible); a secret-bearing container is dropped.
 - **Bodies never emitted:** request/response bodies are excluded by default in both signals; no full SQL with values (parameterized SQL plus statement name only).
 - **PII is allowed** — no PII deny-list; direct identifiers may appear when operationally useful. This is a deliberate, accepted risk for these personal projects. Secrets and bodies remain excluded.
 - **Defense in depth, in this order:** the call-site rule (never pass a secret into a logging call) is primary; pipeline redaction catches accidents. Redaction is best-effort on attribute values, not free-text — an exception message must not embed a secret. Full URLs are not logged by default (`url.path` only); a query string only when known non-secret.
