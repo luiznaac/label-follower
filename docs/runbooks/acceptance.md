@@ -26,13 +26,28 @@ the manifest, never here; the runner owns its browser, so nothing here boots one
   `dev-spotify-client-secret`, supplied as `SPOTIFY_CLIENT_SECRET`; no real Spotify app, account or
   network is needed. Live Spotify still needs the real secret — the fixture only works against the
   stub. Fault fixtures are baked at startup through `SPOTIFY_STUB_FIXTURES`, a JSON array of ordered
-  one-shot triggers (empty by default); there is no runtime control endpoint — see the stub header
-  for the fixture names and options.
+  one-shot triggers; there is no runtime control endpoint — see the stub header for the fixture
+  names and options.
+- **Armed fixtures**: the served fixture list runs the whole HTTP and Browser journey in order.
+  Two `refresh-invalid-grant` triggers are scoped to exchanged refresh tokens `dev-refresh-token-1`
+  and `dev-refresh-token-3` (the first and third consent exchanges): each makes that exchange mint
+  a short-lived token so the next consolidation refreshes and receives `invalid_grant`, while the
+  second exchange between them stays long-lived for the HTTP `502` step. Two `playlist-add-fail`
+  triggers are scoped to `Monstercat` (HTTP partial failure, then the Browser failed row; the
+  resume succeeds with no fault left). One `playlist-add-hold` trigger is scoped to
+  `Fixture Label Vault` and holds 12 s so a second tab collides with tab 1's in-flight run.
+- **Stub fixture catalog**: besides `Monstercat` and `NCS`, the stub serves `Fixture Label` with a
+  known release (`USFIX2300001`) and an unknown release (`USFIX2300002`), plus the
+  `Fixture Label Vault` release (`USFIX2300003`). Each catalog label carries its own credited
+  artist so the persisted artist roster only surfaces that label's own albums.
 - **Migrations + seed**: `./gradlew migrate` applies the Flyway schema before the API boots.
   The API's `ready` probe then applies `docs/acceptance/fixtures/seed.sql`, an idempotent fixture
-  that records one Monstercat track as already known, so a consolidate run finds the stub's second
-  Monstercat release as new and exercises playlist creation. The explorer journey uses the
-  separate NCS label, so the two journeys do not consume each other's tracks.
+  for the new schema (display names, aliases, owners and copyrights) that records one Monstercat
+  track as already known for the partial-failure scenario, the Fixture Label known track, and two
+  pending candidates for the candidate table. Confirming the first candidate adds the reported
+  `Fixture Label Vault` alias, unlocking the fresh Vault release for the two-tab conflict journey;
+  the second candidate is rejected in bulk. The explorer journey uses the separate NCS label, so
+  the journeys do not consume each other's tracks.
 - **SPA / API wiring**: the Vite dev server proxies `/api/*` to the API, stripping the prefix
   (`frontend/vite.config.ts`); `VITE_API_TARGET` overrides the target, `FRONTEND_DEV_PORT` the bind
   port (strict — a taken port fails instead of auto-incrementing), and
@@ -41,6 +56,15 @@ the manifest, never here; the runner owns its browser, so nothing here boots one
 - **Port contention**: ports 8122 / 8120 / 8121 / 8124 must be free — a running `docker compose up`,
   `npm run be:run`, `npm run fe:dev`, or another repo's stack holds them. Stops are port-scoped
   (`fuser -k`), so teardown never kills another checkout.
+
+## Conflict (`409`) evidence
+
+The sequential HTTP intent driver cannot hold one request open while issuing a second, so the
+exact `409 conflict` ProblemDetail status and body are proven in the integration lane's full-stack
+consolidation spec (issue #160), not as an HTTP intent here. The user-facing conflict message is
+still proven in this run by the two-tab Browser intent (`consolidate-conflict-tab`): tab 1's
+add-items response is held by the stub while tab 2 clicks consolidate and renders
+"Já existe uma consolidação em andamento.".
 
 ## mysql
 
@@ -63,7 +87,7 @@ the manifest, never here; the runner owns its browser, so nothing here boots one
 | port  | `8124` |
 | stop  | `fuser -k 8124/tcp \|\| true` |
 | build | — |
-| env   | `SPOTIFY_STUB_PORT=8124`<br>`SPOTIFY_STUB_FIXTURES=` |
+| env   | `SPOTIFY_STUB_PORT=8124`<br>`SPOTIFY_STUB_FIXTURES=[{"fixture":"refresh-invalid-grant","refreshToken":"dev-refresh-token-1"},{"fixture":"refresh-invalid-grant","refreshToken":"dev-refresh-token-3"},{"fixture":"playlist-add-fail","label":"Monstercat","count":2},{"fixture":"playlist-add-hold","label":"Fixture Label Vault","holdMs":12000}]` |
 | cwd   | `.` |
 
 ## api

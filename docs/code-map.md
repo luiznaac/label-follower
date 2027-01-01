@@ -39,7 +39,7 @@ Module → key files → seam index for the label-follower monorepo, plus the ap
 ### Acceptance surface — offline dependency smoke
 **Purpose**: prove the dashboard, explorer/introspect and consolidate journeys offline so a dependency update can be regression-gated.
 **Files**: `docs/acceptance/dependency-smoke.json`, `docs/runbooks/acceptance.md`, `docs/acceptance/fixtures/seed.sql`, `scripts/spotify-stub.mjs`, `scripts/spotify-stub.test.mjs`, `scripts/dependency-smoke.test.mjs`
-**Seam(s)**: **stub seam** — `spotify.authUri`/`spotify.apiUri` (`SPOTIFY_AUTH_URI`/`SPOTIFY_API_URI`) and the SPA's `VITE_SPOTIFY_AUTHORIZE_URL` redirect the backend and the consent button at the in-repo stub; the runbook boots mysql, the stub, the API and the SPA, and the API ready probe applies the idempotent seed. `scripts/dependency-smoke.test.mjs` checks the committed manifest structurally on every run and against `~/.agents/browser/schema.mjs` (`validateManifest`) when the shared capability is installed.
+**Seam(s)**: **stub seam** — `spotify.authUri`/`spotify.apiUri` (`SPOTIFY_AUTH_URI`/`SPOTIFY_API_URI`) and the SPA's `VITE_SPOTIFY_AUTHORIZE_URL` redirect the backend and the consent button at the in-repo stub; the runbook boots mysql, the stub, the API and the SPA, and the API ready probe applies the idempotent seed. `scripts/dependency-smoke.test.mjs` checks the committed manifest structurally and against `~/.agents/browser/schema.mjs` (`validateManifest`) when the shared capability is installed, and guards the HTTP-before-Browser intent order, the runbook's boot order/fixture env/409 note and the seed's idempotent preloads.
 
 ## Entry points
 

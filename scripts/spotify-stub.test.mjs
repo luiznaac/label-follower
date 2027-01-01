@@ -105,23 +105,66 @@ test("search by label returns that label's albums", () => {
   assert.equal(response.json.albums.items.length, 2);
 });
 
-test("artist albums page through the credited fixture albums", () => {
+test("artist albums page through only the albums credited to that artist", () => {
   const stub = createStub();
   const response = call(
     stub,
     "GET",
-    "/v1/artists/artist-fixture/albums?include_groups=album%2Csingle%2Ccompilation&limit=50&offset=0",
+    "/v1/artists/artist-monstercat/albums?include_groups=album%2Csingle%2Ccompilation&limit=50&offset=0",
     { headers: BEARER },
   );
   assert.equal(response.status, 200);
-  assert.equal(response.json.total, 4);
-  assert.equal(response.json.items.length, 4);
-  assert.equal(response.json.items[0].artists[0].id, "artist-fixture");
+  assert.equal(response.json.total, 2);
+  assert.equal(response.json.items.length, 2);
+  assert.equal(response.json.items[0].artists[0].id, "artist-monstercat");
 
-  const paged = call(stub, "GET", "/v1/artists/artist-fixture/albums?limit=50&offset=2", {
+  const paged = call(stub, "GET", "/v1/artists/artist-monstercat/albums?limit=50&offset=1", {
     headers: BEARER,
   });
-  assert.equal(paged.json.items.length, 2);
+  assert.equal(paged.json.items.length, 1);
+
+  const ncs = call(stub, "GET", "/v1/artists/artist-ncs/albums", { headers: BEARER });
+  assert.equal(ncs.status, 200);
+  assert.equal(ncs.json.total, 2);
+  assert.ok(ncs.json.items.every((album) => album.id.startsWith("album-ncs-")));
+});
+
+test("the fixture catalog adds Fixture Label with a known and an unknown release", () => {
+  const stub = createStub();
+  const fixture = call(
+    stub,
+    "GET",
+    `/v1/search?q=label%3A%22Fixture%20Label%22&type=album&limit=10&offset=0`,
+    { headers: BEARER },
+  );
+  assert.equal(fixture.status, 200);
+  assert.equal(fixture.json.albums.total, 2);
+  assert.deepEqual(
+    fixture.json.albums.items.map((album) => album.id).sort(),
+    ["album-fixture-1", "album-fixture-2"],
+  );
+  assert.deepEqual(
+    fixture.json.albums.items
+      .flatMap((album) => album.tracks.items.map((track) => track.external_ids.isrc))
+      .sort(),
+    ["USFIX2300001", "USFIX2300002"],
+  );
+
+  const vault = call(
+    stub,
+    "GET",
+    `/v1/search?q=label%3A%22Fixture%20Label%20Vault%22&type=album&limit=10&offset=0`,
+    { headers: BEARER },
+  );
+  assert.equal(vault.status, 200);
+  assert.equal(vault.json.albums.total, 1);
+  assert.equal(vault.json.albums.items[0].id, "album-fixture-3");
+
+  const vaultArtist = call(stub, "GET", "/v1/artists/artist-fixture-vault/albums", {
+    headers: BEARER,
+  });
+  assert.equal(vaultArtist.json.total, 1);
+  assert.equal(vaultArtist.json.items[0].id, "album-fixture-3");
 });
 
 test("artist albums reject a limit above 50", () => {
@@ -389,6 +432,53 @@ test("quota 429 speaks the error envelope with QUOTA_EXCEEDED", () => {
   assert.equal(next.status, 200);
 });
 
+test("refresh-invalid-grant can target a specific exchanged refresh token", () => {
+  const stub = createStub({
+    fixtures: [
+      { fixture: "refresh-invalid-grant", refreshToken: "dev-refresh-token-1" },
+      { fixture: "refresh-invalid-grant", refreshToken: "dev-refresh-token-3" },
+    ],
+  });
+  const exchange = () =>
+    token(stub, {
+      grant_type: "authorization_code",
+      code: "dev-authorization-code",
+      redirect_uri: "http://127.0.0.1:8121/callback",
+    });
+  const refresh = (refreshToken) =>
+    token(stub, { grant_type: "refresh_token", refresh_token: refreshToken });
+
+  const first = exchange();
+  assert.equal(first.status, 200);
+  assert.equal(first.json.refresh_token, "dev-refresh-token-1");
+  assert.ok(first.json.expires_in < 60);
+  const rejected = refresh(first.json.refresh_token);
+  assert.equal(rejected.status, 400);
+  assert.deepEqual(rejected.json, { error: "invalid_grant" });
+
+  const second = exchange();
+  assert.equal(second.status, 200);
+  assert.equal(second.json.refresh_token, "dev-refresh-token-2");
+  assert.equal(second.json.expires_in, 3600);
+  const unrelated = refresh(second.json.refresh_token);
+  assert.equal(unrelated.status, 200);
+  assert.ok(unrelated.json.access_token);
+
+  const third = exchange();
+  assert.equal(third.status, 200);
+  assert.equal(third.json.refresh_token, "dev-refresh-token-3");
+  assert.ok(third.json.expires_in < 60);
+  const revoked = refresh(third.json.refresh_token);
+  assert.equal(revoked.status, 400);
+  assert.deepEqual(revoked.json, { error: "invalid_grant" });
+
+  const fourth = exchange();
+  assert.equal(fourth.status, 200);
+  assert.equal(fourth.json.refresh_token, "dev-refresh-token-4");
+  assert.equal(fourth.json.expires_in, 3600);
+  assert.equal(refresh(fourth.json.refresh_token).status, 200);
+});
+
 test("refresh-invalid-grant shortens the exchanged token and fails refreshes in order", () => {
   const stub = createStub({
     fixtures: [{ fixture: "refresh-invalid-grant", count: 2 }],
@@ -562,6 +652,20 @@ test("fixtures are parsed from startup JSON and reject unknown names", () => {
   const parsed = parseFixtures(JSON.stringify([{ fixture: "refresh-invalid-grant", count: 2 }]));
   assert.equal(parsed[0].fixture, "refresh-invalid-grant");
   assert.throws(() => createStub({ fixtures: [{ fixture: "not-a-fixture" }] }), /fixture/i);
+  assert.throws(
+    () =>
+      createStub({
+        fixtures: [{ fixture: "refresh-invalid-grant", refreshToken: "" }],
+      }),
+    /refresh token/i,
+  );
+  assert.throws(
+    () =>
+      createStub({
+        fixtures: [{ fixture: "playlist-add-fail", refreshToken: "dev-refresh-token-1" }],
+      }),
+    /refresh token/i,
+  );
 });
 
 test("protected routes require a bearer token", () => {

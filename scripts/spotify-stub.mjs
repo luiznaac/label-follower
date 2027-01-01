@@ -17,11 +17,15 @@
 //
 // Faults are fixture-driven and baked at startup — there is no runtime control endpoint. Set
 // SPOTIFY_STUB_FIXTURES to a JSON array of ordered one-shot triggers (each entry may carry a
-// count, a designated label, an optional operation scope and, for playlist-add-hold, a holdMs
-// window):
+// count, a designated label, an optional operation scope, a targeted refreshToken and, for
+// playlist-add-hold, a holdMs window):
 //
 //   refresh-invalid-grant   refresh_token returns 400 {"error":"invalid_grant"}; exchange mints a
-//                           short-lived access token while a refresh trigger is still pending
+//                           short-lived access token while a matching refresh trigger is pending.
+//                           Each authorization_code exchange mints a sequential refresh token
+//                           (dev-refresh-token-N), and an entry's optional `refreshToken` scopes
+//                           the trigger to that token so one revocation stays armed across later
+//                           reconnects.
 //   playlist-add-fail       playlist add-items returns a 500 envelope without Retry-After
 //   playlist-add-hold       holds a successful add-items response for holdMs (default 1000)
 //   quota-exceeded          the next matching API call returns 429 with reason QUOTA_EXCEEDED
@@ -44,6 +48,7 @@ export const SCOPE = "playlist-modify-public playlist-modify-private";
 
 const DEFAULT_EXPIRES_IN = 3600;
 const SHORT_LIVED_EXPIRES_IN = 1;
+const REFRESH_TOKEN_PREFIX = "dev-refresh-token";
 const DEFAULT_HOLD_MS = 1000;
 const SEARCH_MAX_LIMIT = 10;
 const SEARCH_MAX_DEPTH = 1000;
@@ -67,6 +72,8 @@ const QUOTA_FIXTURES = ["quota-exceeded"];
 const DEFAULT_CATALOG = [
   {
     name: "Monstercat",
+    artistId: "artist-monstercat",
+    artistName: "Monstercat Artist",
     albums: [
       {
         id: "album-mon-1",
@@ -84,6 +91,8 @@ const DEFAULT_CATALOG = [
   },
   {
     name: "NCS",
+    artistId: "artist-ncs",
+    artistName: "NCS Artist",
     albums: [
       {
         id: "album-ncs-1",
@@ -99,6 +108,45 @@ const DEFAULT_CATALOG = [
       },
     ],
   },
+  {
+    name: "Fixture Label",
+    artistId: "artist-fixture-label",
+    artistName: "Fixture Label Artist",
+    albums: [
+      {
+        id: "album-fixture-1",
+        name: "Fixture Label Known Vol. 1",
+        release_date: "2023-09-01",
+        tracks: [
+          { id: "trk-fixture-1", name: "Fixture Label Known Track", isrc: "USFIX2300001" },
+        ],
+      },
+      {
+        id: "album-fixture-2",
+        name: "Fixture Label New Vol. 2",
+        release_date: "2023-10-01",
+        tracks: [
+          { id: "trk-fixture-2", name: "Fixture Label New Track", isrc: "USFIX2300002" },
+        ],
+      },
+    ],
+  },
+  {
+    name: "Fixture Label Vault",
+    artistId: "artist-fixture-vault",
+    artistName: "Fixture Label Vault Artist",
+    owner: "Fixture Label",
+    albums: [
+      {
+        id: "album-fixture-3",
+        name: "Fixture Label Vault Vol. 1",
+        release_date: "2023-11-01",
+        tracks: [
+          { id: "trk-fixture-3", name: "Fixture Label Vault Track", isrc: "USFIX2300003" },
+        ],
+      },
+    ],
+  },
 ];
 
 function releaseDatePrecision(releaseDate) {
@@ -108,27 +156,34 @@ function releaseDatePrecision(releaseDate) {
 }
 
 function normalizeCatalog(catalog) {
-  const labels = catalog.map((label) => ({
-    name: label.name,
-    albums: label.albums.map((album) => ({
-      id: album.id,
-      name: album.name,
-      release_date: album.release_date,
-      release_date_precision:
-        album.release_date_precision ?? releaseDatePrecision(album.release_date),
-      album_type: album.album_type ?? "album",
-      // The backend keeps the Spotify-reported album.label verbatim (ADR 0002): the alias key
-      // normalizes it and only P-type copyrights yield a normalized owner key.
-      label: label.name,
-      copyrights: [{ text: `${album.release_date.slice(0, 4)} ${label.name}`, type: "P" }],
-      tracks: album.tracks.map((track) => ({
-        id: track.id,
-        name: track.name,
-        isrc: track.isrc,
-        albumId: album.id,
+  const labels = catalog.map((label) => {
+    const artistId = label.artistId ?? "artist-fixture";
+    const artistName = label.artistName ?? "Fixture Artist";
+    const ownerName = label.owner ?? label.name;
+    return {
+      name: label.name,
+      albums: label.albums.map((album) => ({
+        id: album.id,
+        name: album.name,
+        release_date: album.release_date,
+        release_date_precision:
+          album.release_date_precision ?? releaseDatePrecision(album.release_date),
+        album_type: album.album_type ?? "album",
+        // The backend keeps the Spotify-reported album.label verbatim (ADR 0002): the alias key
+        // normalizes it and only P-type copyrights yield a normalized owner key.
+        label: label.name,
+        copyrights: [{ text: `${album.release_date.slice(0, 4)} ${ownerName}`, type: "P" }],
+        tracks: album.tracks.map((track) => ({
+          id: track.id,
+          name: track.name,
+          isrc: track.isrc,
+          albumId: album.id,
+          artistId,
+          artistName,
+        })),
       })),
-    })),
-  }));
+    };
+  });
 
   const tracksById = new Map();
   const trackByIsrc = new Map();
@@ -231,10 +286,20 @@ function normalizeFixtureEntry(entry, index) {
   if (typeof holdMs !== "number" || !Number.isFinite(holdMs) || holdMs < 0) {
     throw new Error(`Fixture ${fixture} hold window must be a non-negative number`);
   }
+  const refreshToken = entry.refreshToken ?? null;
+  if (refreshToken !== null) {
+    if (fixture !== "refresh-invalid-grant") {
+      throw new Error(`Fixture ${fixture} does not accept a refresh token target`);
+    }
+    if (typeof refreshToken !== "string" || refreshToken.trim() === "") {
+      throw new Error(`Fixture ${fixture} refresh token must be a non-empty string`);
+    }
+  }
   const trigger = {
     fixture,
     operation: entry.operation ?? DEFAULT_FIXTURE_OPERATIONS[fixture] ?? null,
     label: entry.label ?? null,
+    refreshToken,
     holdMs,
     consumed: false,
   };
@@ -275,7 +340,7 @@ function trackJson(track, album) {
   return {
     id: track.id,
     name: track.name,
-    artists: [{ id: "artist-fixture", name: "Fixture Artist" }],
+    artists: [{ id: track.artistId, name: track.artistName }],
     album: simplifiedAlbum(album),
     external_ids: { isrc: track.isrc },
   };
@@ -396,26 +461,30 @@ export function createStub({
   const playlists = [];
   const triggers = normalizeFixtures(fixtures);
   let playlistSequence = 0;
+  let exchangeSequence = 0;
 
-  function takeFault(operation, { label = null, allowedFixtures = null } = {}) {
+  function matchesTrigger(trigger, { operation = null, label = null, refreshToken = null } = {}) {
+    if (trigger.consumed) return false;
+    if (trigger.operation !== null && trigger.operation !== operation) return false;
+    if (trigger.label !== null && !labelMatches(trigger.label, label)) return false;
+    if (trigger.refreshToken !== null && trigger.refreshToken !== refreshToken) return false;
+    return true;
+  }
+
+  function takeFault(operation, { label = null, allowedFixtures = null, refreshToken = null } = {}) {
     const index = triggers.findIndex((trigger) => {
-      if (trigger.consumed) return false;
       if (allowedFixtures && !allowedFixtures.includes(trigger.fixture)) return false;
-      if (trigger.operation !== null && trigger.operation !== operation) return false;
-      if (trigger.label !== null && !labelMatches(trigger.label, label)) return false;
-      return true;
+      return matchesTrigger(trigger, { operation, label, refreshToken });
     });
     if (index === -1) return null;
     triggers[index].consumed = true;
     return triggers[index];
   }
 
-  function hasPendingFixture(fixture, operation) {
+  function hasPendingFixture(fixture, operation, refreshToken = null) {
     return triggers.some(
       (trigger) =>
-        !trigger.consumed &&
-        trigger.fixture === fixture &&
-        (trigger.operation === null || trigger.operation === operation),
+        trigger.fixture === fixture && matchesTrigger(trigger, { operation, refreshToken }),
     );
   }
 
@@ -470,7 +539,9 @@ export function createStub({
       if (!form.get("code")) {
         return json(400, { error: "invalid_request", error_description: "missing code" });
       }
-      const expiresIn = hasPendingFixture("refresh-invalid-grant", "refresh_token")
+      exchangeSequence += 1;
+      const refreshToken = `${REFRESH_TOKEN_PREFIX}-${exchangeSequence}`;
+      const expiresIn = hasPendingFixture("refresh-invalid-grant", "refresh_token", refreshToken)
         ? SHORT_LIVED_EXPIRES_IN
         : DEFAULT_EXPIRES_IN;
       return json(200, {
@@ -478,15 +549,17 @@ export function createStub({
         token_type: "Bearer",
         scope: SCOPE,
         expires_in: expiresIn,
-        refresh_token: "dev-refresh-token",
+        refresh_token: refreshToken,
       });
     }
     if (grantType === "refresh_token") {
-      if (!form.get("refresh_token")) {
+      const refreshToken = form.get("refresh_token");
+      if (!refreshToken) {
         return json(400, { error: "invalid_request", error_description: "missing refresh_token" });
       }
       const fault = takeFault("refresh_token", {
         allowedFixtures: ["refresh-invalid-grant"],
+        refreshToken,
       });
       if (fault) {
         return json(400, { error: "invalid_grant" });
