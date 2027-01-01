@@ -111,3 +111,53 @@ describe("ApiError from a ProblemDetail response", () => {
     expect(apiError.outcomes).toBeNull();
   });
 });
+
+describe("candidate endpoints", () => {
+  it("lists candidates with the status filter, defaulting to pending", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify([]), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await api.getCandidates();
+
+    expect(fetchMock.mock.calls[0]?.[0]).toBe("/api/label/candidates?status=pending");
+  });
+
+  it("confirms a candidate with an empty JSON body when no flags are given", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await api.confirmCandidate(7);
+
+    const call = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(call[0]).toBe("/api/label/candidates/7/confirm");
+    expect(call[1].method).toBe("POST");
+    expect(call[1].body).toBe("{}");
+  });
+
+  it("forwards explicit confirm flags", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await api.confirmCandidate(7, { addAlias: false, addOwners: true });
+
+    const call = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(JSON.parse(String(call[1].body))).toEqual({ addAlias: false, addOwners: true });
+  });
+
+  it("rejects a candidate with POST and no body", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await api.rejectCandidate(7);
+
+    const call = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(call[0]).toBe("/api/label/candidates/7/reject");
+    expect(call[1].method).toBe("POST");
+    expect(call[1].body).toBeUndefined();
+  });
+});

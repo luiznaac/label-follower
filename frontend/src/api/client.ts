@@ -1,11 +1,16 @@
 import { parseProblem } from "../lib/problem.ts";
 import type {
+  CandidateStatus,
+  ConfirmCandidateRequest,
+  ConfirmCandidateResponse,
   ConsolidateOutcome,
   ConsolidateResponse,
   DisconnectSpotifyResponse,
   DiscoverNewTracksResponse,
   ExchangeCodeRequest,
+  LabelCandidatesResponse,
   LabelCatalogResponse,
+  RejectCandidateResponse,
   SpotifyStatusResponse,
   TrackLookupResponse,
 } from "./types.ts";
@@ -69,6 +74,27 @@ export const api = {
    */
   consolidate(): Promise<ConsolidateResponse> {
     return request("/consolidate", { method: "POST" });
+  },
+
+  /** GET /label/candidates?status=... — defaults to pending. */
+  getCandidates(status: CandidateStatus = "pending"): Promise<LabelCandidatesResponse> {
+    return request(`/label/candidates?status=${encodeURIComponent(status)}`);
+  },
+
+  /** POST /label/candidates/{id}/confirm — both flags default to true when omitted. */
+  confirmCandidate(
+    candidateId: number,
+    body: ConfirmCandidateRequest = {},
+  ): Promise<ConfirmCandidateResponse> {
+    return request(`/label/candidates/${candidateId}/confirm`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    });
+  },
+
+  /** POST /label/candidates/{id}/reject — 204, no body. */
+  rejectCandidate(candidateId: number): Promise<RejectCandidateResponse> {
+    return request(`/label/candidates/${candidateId}/reject`, { method: "POST" });
   },
 
   /** GET /auth/spotify/status */

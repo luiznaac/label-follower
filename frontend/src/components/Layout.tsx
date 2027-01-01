@@ -29,6 +29,9 @@ export function Layout() {
             <NavLink to="/consolidate" className={linkClass}>
               Consolidar
             </NavLink>
+            <NavLink to="/candidates" className={linkClass}>
+              Candidatos
+            </NavLink>
           </nav>
         </div>
       </header>

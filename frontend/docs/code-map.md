@@ -10,18 +10,19 @@ Module → key files → seam index for the `frontend/` lane, plus the app entry
 **Files**: `frontend/src/api/client.ts`, `frontend/src/api/types.ts`, `frontend/src/api/queries.ts`
 **Seam(s)**:
 
-- **DTO mirror** (`api/types.ts`) — mirrors `backend/.../models/Track.kt` and the JSON returned by `backend/.../api/*Controller.kt` (camelCase, no `@JsonProperty`); one alias per endpoint (`TrackLookupResponse`, `LabelCatalogResponse`, `DiscoverNewTracksResponse`, `ConsolidateResponse`, `SpotifyStatusResponse`, `ExchangeCodeRequest`) plus the consolidated per-label outcome mirror (`ConsolidateOutcome`, `ConsolidateStage`, `ConsolidateOutcomeError`) and the RFC 9457 `ProblemDetail` error mirror (`code`, optional `outcomes`). A backend DTO change edits this file in the same commit.
-- **Fetch adapter** (`api/client.ts`) — `BASE` is `VITE_API_BASE ?? "/api"`; `ApiError` carries `status`, the bounded `code`, the optional consolidation `outcomes` and the message parsed from the ProblemDetail (`detail ?? title ?? statusText` via `lib/problem.ts`); `request<T>` guards `204` and empty bodies.
-- **Query seam** (`api/queries.ts`) — the `keys` factory (`track`, `labelCatalog`, `spotifyStatus`) is the cache contract; `useTrack`/`useLabelCatalog` normalize and gate the ISRC before firing, `useDiscoverNewTracks` invalidates the label catalogue, and the Spotify status/exchange/disconnect mutations invalidate `keys.spotifyStatus`.
+- **DTO mirror** (`api/types.ts`) — mirrors `backend/.../models/Track.kt` and the JSON returned by `backend/.../api/*Controller.kt` (camelCase, no `@JsonProperty`); one alias per endpoint (`TrackLookupResponse`, `LabelCatalogResponse`, `DiscoverNewTracksResponse`, `ConsolidateResponse`, `SpotifyStatusResponse`, `ExchangeCodeRequest`, `LabelCandidate`/`LabelCandidatesResponse`, `ConfirmCandidateRequest`) plus the consolidated per-label outcome mirror (`ConsolidateOutcome`, `ConsolidateStage`, `ConsolidateOutcomeError`) and the RFC 9457 `ProblemDetail` error mirror (`code`, optional `outcomes`). A backend DTO change edits this file in the same commit.
+- **Fetch adapter** (`api/client.ts`) — `BASE` is `VITE_API_BASE ?? "/api"`; `ApiError` carries `status`, the bounded `code`, the optional consolidation `outcomes` and the message parsed from the ProblemDetail (`detail ?? title ?? statusText` via `lib/problem.ts`); `request<T>` guards `204` and empty bodies; `getCandidates` defaults to `status=pending`, and `confirmCandidate`/`rejectCandidate` issue the per-candidate 204 requests.
+- **Query seam** (`api/queries.ts`) — the `keys` factory (`track`, `labelCatalog`, `spotifyStatus`, `candidates`) is the cache contract; `useTrack`/`useLabelCatalog` normalize and gate the ISRC before firing, `useDiscoverNewTracks` invalidates the label catalogue, the Spotify status/exchange/disconnect mutations invalidate `keys.spotifyStatus`, and `useConfirmCandidate`/`useRejectCandidate` invalidate the candidate cache prefix after each per-candidate request.
 
 ### `src/pages` — routed screens
 
-**Purpose**: the four screens — dashboard, label explorer, consolidation and the OAuth callback.
-**Files**: `frontend/src/pages/Dashboard.tsx`, `pages/Explorer.tsx`, `pages/Consolidate.tsx`, `pages/SpotifyCallback.tsx`
+**Purpose**: the five screens — dashboard, label explorer, consolidation, candidate confirmation and the OAuth callback.
+**Files**: `frontend/src/pages/Dashboard.tsx`, `pages/Explorer.tsx`, `pages/Consolidate.tsx`, `pages/LabelCandidates.tsx`, `pages/SpotifyCallback.tsx`
 **Seam(s)**:
 
 - **Explorer** (`pages/Explorer.tsx`) — the ISRC in the URL search params drives three queries (track, catalogue, new-track discovery); the discover mutation is reset when the ISRC changes.
 - **Consolidate** (`pages/Consolidate.tsx`) — the Spotify connection gate: `useSpotifyStatus()` chooses connect vs the consolidate/disconnect controls.
+- **Candidate confirmation** (`pages/LabelCandidates.tsx`) — the `/candidates` dense table (prototype Variant B): `useCandidates()` supplies the pending rows; per-row and bulk confirm/reject issue one request per selected candidate and refresh the pending table; evidence labels and Spotify album/track links come from the candidate row; its render tests run in jsdom (`LabelCandidates.test.tsx`).
 - **OAuth callback** (`pages/SpotifyCallback.tsx`) — exchanges the `code` once (`useRef` guard against React StrictMode's double effect) and navigates to `/consolidate`; the backend stores the token.
 
 ### `src/components` — chrome and consolidation widgets
@@ -30,19 +31,20 @@ Module → key files → seam index for the `frontend/` lane, plus the app entry
 **Files**: `frontend/src/components/{Layout,IsrcInput,TrackList,StatTile,SpotifyConnectButton}.tsx`
 **Seam(s)**:
 
-- **Chrome seam** (`components/Layout.tsx`) — the header nav (`/`, `/introspect`, `/consolidate`) and the routed `<Outlet />`.
+- **Chrome seam** (`components/Layout.tsx`) — the header nav (`/`, `/introspect`, `/consolidate`, `/candidates`) and the routed `<Outlet />`.
 - **ISRC gate** (`components/IsrcInput.tsx`) — normalizes and validates through `lib/isrc.ts`, disables submit while invalid and handles Enter explicitly; every ISRC entry point goes through it.
 - **Track rendering** (`components/TrackList.tsx`) — one row per `Track`, keyed by ISRC/Spotify id; `StatTile` is the dashboard tile primitive.
 
 ### `src/lib` — pure helpers and the Spotify redirect
 
-**Purpose**: the unit-tested ISRC helpers, ProblemDetail and consolidation outcome mapping, plus the client-side start of the Spotify authorization flow.
-**Files**: `frontend/src/lib/isrc.ts`, `lib/isrc.test.ts`, `lib/problem.ts`, `lib/problem.test.ts`, `lib/consolidate.ts`, `lib/consolidate.test.ts`, `lib/spotifyAuth.ts`
+**Purpose**: the unit-tested ISRC/candidate helpers, ProblemDetail and consolidation outcome mapping, plus the client-side start of the Spotify authorization flow.
+**Files**: `frontend/src/lib/isrc.ts`, `lib/isrc.test.ts`, `lib/problem.ts`, `lib/problem.test.ts`, `lib/consolidate.ts`, `lib/consolidate.test.ts`, `lib/candidates.ts`, `lib/candidates.test.ts`, `lib/spotifyAuth.ts`
 **Seam(s)**:
 
 - **ISRC rule** (`lib/isrc.ts`) — `ISRC_RE` (`^[A-Z]{2}[A-Z0-9]{3}[0-9]{7}$`), `normalizeIsrc` (trim, strip an optional leading `ISRC` label, strip spaces/hyphens, uppercase) and `isValidIsrc`; the single validation used by both the input and the query hooks, pinned by `isrc.test.ts` and kept aligned with the backend `Isrc` value type.
 - **ProblemDetail parser** (`lib/problem.ts`) — `parseProblem` extracts the bounded `code`, the `detail ?? title ?? statusText` message and the optional consolidation `outcomes` array from a ProblemDetail body; pinned by `problem.test.ts` and consumed by the fetch adapter.
 - **Consolidation outcome mapping** (`lib/consolidate.ts`) — pure per-label row mapping (new-track summary, Spotify playlist URL, pt-BR stage label, error detail) and bounded error-code → screen state mapping; pinned by `consolidate.test.ts`.
+- **Candidate state rules** (`lib/candidates.ts`) — `transitionCandidate` (pending → accepted/rejected; a decided candidate never transitions again, so rejected-stays-rejected), `pendingCandidates` and the pt-BR evidence label/tone map; pinned by `candidates.test.ts`.
 - **Spotify redirect** (`lib/spotifyAuth.ts`) — `SPOTIFY_REDIRECT_URI` (exact-match loopback) and `beginSpotifyLogin()` build the consent URL; the returned code is exchanged **server-side** through `useExchangeSpotifyCode`. No token is stored in the browser.
 
 ### Theme and root wiring
@@ -54,11 +56,11 @@ Module → key files → seam index for the `frontend/` lane, plus the app entry
 - **Theme seam** (`src/index.css`) — the `@theme` block owns the Spotify-green `brand-*` ramp and the `surface-*` background scale; the components consume those tokens by name.
 - **Base-path seam** (`vite.config.ts`) — `base` is `/label-follower/` in production and `/` in dev; `main.tsx` derives the router `basename` from `import.meta.env.BASE_URL`.
 - **Loopback seam** (`vite.config.ts`) — binds `127.0.0.1` (not `localhost`) on `FRONTEND_DEV_PORT ?? 8123` with `strictPort`, because Spotify's redirect-URI matching is exact; the config reads the env files through Vite's `loadEnv` and the `/api` proxy targets `VITE_API_TARGET ?? http://localhost:8120`.
-- **Quality gate** (`package.json`) — `npm run check` = `typecheck` + Biome + Vitest; `npm test` runs Vitest.
+- **Quality gate** (`package.json`) — `npm run check` = `typecheck` + Biome + Vitest; `npm test` runs Vitest, with `src/**/*.test.tsx` render tests opting into jsdom per file (`// @vitest-environment jsdom`).
 
 ## Entry points
 
 - `frontend/src/main.tsx` — mounts React `StrictMode` with the `QueryClient` and the browser router.
-- `frontend/src/App.tsx` — the route table: `/` under `Layout` (index `Dashboard`, `introspect`, `consolidate`) plus `/callback` outside the chrome.
+- `frontend/src/App.tsx` — the route table: `/` under `Layout` (index `Dashboard`, `introspect`, `consolidate`, `candidates`) plus `/callback` outside the chrome.
 - `frontend/index.html` — the Vite HTML shell with the `#root` mount.
 - `frontend/vite.config.ts` — dev server host/port, base path and API proxy.

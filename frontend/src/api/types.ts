@@ -65,6 +65,41 @@ export type DiscoverNewTracksResponse = Track[];
  */
 export type ConsolidateResponse = { outcomes: ConsolidateOutcome[] };
 
+export type CandidateStatus = "pending" | "accepted" | "rejected";
+
+export type CandidateTriggerSource = "owner" | "artist" | "search";
+
+/** backend models/LabelCandidate.kt — `label` is the followed label's display name. */
+export interface LabelCandidate {
+  id: number;
+  label: string;
+  albumName: string;
+  artists: string;
+  releaseDate: string;
+  spotifyAlbumId: string;
+  spotifyTrackId: string | null;
+  trackName: string | null;
+  reportedLabel: string;
+  ownerKeys: string[];
+  triggerSource: CandidateTriggerSource;
+  status: CandidateStatus;
+}
+
+/** GET /label/candidates?status=pending — defaults to pending. */
+export type LabelCandidatesResponse = LabelCandidate[];
+
+/** POST /label/candidates/{id}/confirm — both flags default to true when omitted. */
+export interface ConfirmCandidateRequest {
+  addAlias?: boolean;
+  addOwners?: boolean;
+}
+
+/** POST /label/candidates/{id}/confirm — 204 with an empty body. */
+export type ConfirmCandidateResponse = undefined;
+
+/** POST /label/candidates/{id}/reject — 204 with an empty body. */
+export type RejectCandidateResponse = undefined;
+
 /** GET /auth/spotify/status */
 export interface SpotifyStatusResponse {
   connected: boolean;
