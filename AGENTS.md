@@ -15,7 +15,7 @@ Two projects, one repo (layout borrowed from [shougong](https://github.com/luizn
 
 ## Cross-cutting rule
 
-`frontend/src/api/types.ts` is a hand-maintained mirror of the backend DTOs — today just `backend/src/main/kotlin/com/rafaelfo/labelfollower/models/Track.kt` and the JSON shapes the controllers in `backend/.../api/` return. Any change to a request/response shape on one side must update the other in the same commit. There is no codegen.
+`frontend/src/api/types.ts` is a hand-maintained mirror of the backend DTOs — the JSON shapes the controllers in `backend/.../api/` return, including `models/Track.kt` where returned directly, the snake_case `/health` contract, the RFC 9457 ProblemDetail error body and the consolidation and candidate DTOs. Any change to a request/response shape on one side must update the other in the same commit. There is no codegen.
 
 ## Conventions
 
@@ -25,7 +25,7 @@ Two projects, one repo (layout borrowed from [shougong](https://github.com/luizn
 ## Acceptance
 
 Surface: **HTTP + Browser**. The dependency-smoke manifest is
-[`docs/acceptance/dependency-smoke.json`](docs/acceptance/dependency-smoke.json); the bootstrap-only
+[`docs/assets/dependency-smoke.json`](docs/assets/dependency-smoke.json); the bootstrap-only
 run story is [docs/runbooks/acceptance.md](docs/runbooks/acceptance.md), which boots MySQL, the
 in-repo Spotify stub ([`scripts/spotify-stub.mjs`](scripts/spotify-stub.mjs)), the API and the SPA
 on the project's ports without a real Spotify app or network.
@@ -36,9 +36,9 @@ A merge to `master` never publishes. A release is a deliberate `v*` tag cut on a
 
 ## Config & secrets
 
-Env vars and their dev fixtures: [`.env.example`](.env.example) is the reference; the gitignored `.env` supplies them locally and is loaded into the backend run. Live Spotify still needs the real client secret; the acceptance stub accepts a dev-only fixture (`dev-spotify-client-secret`) and is reached by overriding `SPOTIFY_AUTH_URI`/`SPOTIFY_API_URI` — see the [acceptance runbook](docs/runbooks/acceptance.md). The single secrets doc is `docs/salgadinhos/secrets.md` in the salgadinhos repo.
+Env vars and their dev fixtures: [`.env.example`](.env.example) is the reference; the gitignored `.env` supplies them locally and is loaded into the backend run. Live Spotify still needs the real client secret; the acceptance stub accepts a dev-only fixture (`dev-spotify-client-secret`) and is reached by overriding `SPOTIFY_AUTH_URI`/`SPOTIFY_API_URI` — see the [acceptance runbook](docs/runbooks/acceptance.md). The single secrets doc is `docs/secrets.md` in the salgadinhos repo.
 
 ## Documentation
 
-- [Family documentation standard](https://github.com/luiznaac/salgadinhos/blob/master/docs/salgadinhos/documentation-standard.md) — the README and doc-set contract this repo follows.
+- [Family documentation standard](https://github.com/luiznaac/salgadinhos/blob/master/docs/documentation-standard.md) — the README and doc-set contract this repo follows.
 - [refresh-docs skill](https://github.com/luiznaac/salgadinhos/blob/master/skills/refresh-docs/SKILL.md) — run its audit when a change hits the standard's change-kind matrix.

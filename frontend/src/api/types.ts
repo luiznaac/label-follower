@@ -115,8 +115,8 @@ export interface ExchangeCodeRequest {
 export type DisconnectSpotifyResponse = undefined;
 
 /**
- * GET /health — the scaffold's snake_case health contract (docs/observability.md §8), not the
- * camelCase shape the rest of this API uses. The backend serializes it with an explicit
+ * GET /health — the scaffold's snake_case health contract (backend/docs/observability.md §8),
+ * not the camelCase shape the rest of this API uses. The backend serializes it with an explicit
  * SnakeCaseStrategy so the family's probes read the same body everywhere.
  */
 export interface HealthCheckResponse {
@@ -124,6 +124,9 @@ export interface HealthCheckResponse {
   is_healthy: boolean;
   timestamp: string;
 }
+
+/** GET /health — one entry per registered health component. */
+export type HealthResponse = HealthCheckResponse[];
 
 /** GET /health/internal — the cheap liveness probe the image HEALTHCHECK calls. */
 export interface HealthInternalResponse {

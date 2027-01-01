@@ -3,7 +3,7 @@
 Bootstrap-only runbook for the `self-served-acceptance` runner. It boots MySQL, the in-repo
 Spotify stub, the Spring Boot API and the Vite SPA on this project's port block (`mysql` 8122,
 `api` 8120, `web` 8121; the stub takes 8124), then tears them down. The validation manifest is
-[`docs/acceptance/dependency-smoke.json`](../acceptance/dependency-smoke.json). Assertions live in
+[`docs/assets/dependency-smoke.json`](../assets/dependency-smoke.json). Assertions live in
 the manifest, never here; the runner owns its browser, so nothing here boots one.
 
 ## Setup prose
@@ -41,7 +41,7 @@ the manifest, never here; the runner owns its browser, so nothing here boots one
   `Fixture Label Vault` release (`USFIX2300003`). Each catalog label carries its own credited
   artist so the persisted artist roster only surfaces that label's own albums.
 - **Migrations + seed**: `./gradlew migrate` applies the Flyway schema before the API boots.
-  The API's `ready` probe then applies `docs/acceptance/fixtures/seed.sql`, an idempotent fixture
+  The API's `ready` probe then applies `docs/assets/seed.sql`, an idempotent fixture
   for the new schema (display names, aliases, owners and copyrights) that records one Monstercat
   track as already known for the partial-failure scenario, the Fixture Label known track, and two
   pending candidates for the candidate table. Confirming the first candidate adds the reported
@@ -95,7 +95,7 @@ add-items response is held by the stub while tab 2 clicks consolidate and render
 | | |
 |---|---|
 | start | `./gradlew --no-daemon migrate && ./gradlew --no-daemon bootRun` |
-| ready | `curl -fsS http://127.0.0.1:8120/health/internal && docker compose -p label-follower-acceptance -f docker-compose.yml exec -T mysql mysql -uroot labelfollower < ../docs/acceptance/fixtures/seed.sql` |
+| ready | `curl -fsS http://127.0.0.1:8120/health/internal && docker compose -p label-follower-acceptance -f docker-compose.yml exec -T mysql mysql -uroot labelfollower < ../docs/assets/seed.sql` |
 | port  | `8120` |
 | stop  | `fuser -k 8120/tcp \|\| true` |
 | build | `./gradlew --no-daemon classes` |

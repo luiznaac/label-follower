@@ -1,4 +1,4 @@
-// Guards the committed dependency-smoke manifest (docs/acceptance/dependency-smoke.json).
+// Guards the committed dependency-smoke manifest (docs/assets/dependency-smoke.json).
 //
 // The authoritative grammar is the shared browser capability's `validateManifest`. That module is
 // installed per machine under ~/.agents/browser and is not present on a CI runner, so this test
@@ -13,14 +13,14 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
 
-const MANIFEST_URL = new URL("../docs/acceptance/dependency-smoke.json", import.meta.url);
+const MANIFEST_URL = new URL("../docs/assets/dependency-smoke.json", import.meta.url);
 const manifest = JSON.parse(readFileSync(MANIFEST_URL, "utf8"));
 const runbookText = readFileSync(
   new URL(`../${manifest.runbook}`, import.meta.url),
   "utf8",
 );
 const seedText = readFileSync(
-  new URL("../docs/acceptance/fixtures/seed.sql", import.meta.url),
+  new URL("../docs/assets/seed.sql", import.meta.url),
   "utf8",
 );
 

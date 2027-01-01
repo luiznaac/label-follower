@@ -18,7 +18,7 @@ Module → key files → seam index for the label-follower monorepo, plus the ap
 
 ### Wire contract — `frontend/src/api/types.ts` ↔ backend DTOs
 **Purpose**: the one contract the two lanes share.
-**Files**: `frontend/src/api/types.ts`, `backend/src/main/kotlin/com/rafaelfo/labelfollower/models/Track.kt`, `backend/src/main/kotlin/com/rafaelfo/labelfollower/api/*Controller.kt`
+**Files**: `frontend/src/api/types.ts`, `backend/src/main/kotlin/com/rafaelfo/labelfollower/models/Track.kt`, `backend/src/main/kotlin/com/rafaelfo/labelfollower/models/LabelCandidate.kt`, `backend/src/main/kotlin/com/rafaelfo/labelfollower/api/*Controller.kt`
 **Seam(s)**: **DTO mirror** — a request or response shape change edits both sides in the same commit; there is no codegen. The wire shape is camelCase except the snake_case health contract. Error responses are the RFC 9457 ProblemDetails shape (`api/types.ts` `ProblemDetail`) with the bounded `code` extension; the 502 `partial_failure` body carries the consolidation `outcomes` extension.
 
 ### Deploy — the combined image
@@ -38,7 +38,7 @@ Module → key files → seam index for the label-follower monorepo, plus the ap
 
 ### Acceptance surface — offline dependency smoke
 **Purpose**: prove the dashboard, explorer/introspect and consolidate journeys offline so a dependency update can be regression-gated.
-**Files**: `docs/acceptance/dependency-smoke.json`, `docs/runbooks/acceptance.md`, `docs/acceptance/fixtures/seed.sql`, `scripts/spotify-stub.mjs`, `scripts/spotify-stub.test.mjs`, `scripts/dependency-smoke.test.mjs`
+**Files**: `docs/assets/dependency-smoke.json`, `docs/runbooks/acceptance.md`, `docs/assets/seed.sql`, `scripts/spotify-stub.mjs`, `scripts/spotify-stub.test.mjs`, `scripts/dependency-smoke.test.mjs`
 **Seam(s)**: **stub seam** — `spotify.authUri`/`spotify.apiUri` (`SPOTIFY_AUTH_URI`/`SPOTIFY_API_URI`) and the SPA's `VITE_SPOTIFY_AUTHORIZE_URL` redirect the backend and the consent button at the in-repo stub; the runbook boots mysql, the stub, the API and the SPA, and the API ready probe applies the idempotent seed. `scripts/dependency-smoke.test.mjs` checks the committed manifest structurally and against `~/.agents/browser/schema.mjs` (`validateManifest`) when the shared capability is installed, and guards the HTTP-before-Browser intent order, the runbook's boot order/fixture env/409 note and the seed's idempotent preloads.
 
 ## Entry points
@@ -46,7 +46,7 @@ Module → key files → seam index for the label-follower monorepo, plus the ap
 - `backend/src/main/kotlin/com/rafaelfo/labelfollower/application/Boot.kt` — Spring Boot `main()`; component-scans the whole package.
 - `backend/src/main/kotlin/com/rafaelfo/labelfollower/config/migration/Migrator.kt` — standalone `main()`; applies the Flyway migrations, run by `deploy/entrypoint.sh`.
 - `frontend/src/main.tsx` — mounts React with the QueryClient and the browser router.
-- `frontend/src/App.tsx` — the route table (`/`, `/introspect`, `/consolidate`, `/callback`).
+- `frontend/src/App.tsx` — the route table (`/`, `/introspect`, `/consolidate`, `/candidates`, `/callback`).
 - `deploy/entrypoint.sh` — container boot: migrate, render the nginx config, start supervisord.
 - `deploy/supervisord.conf` — runs the API jar and nginx in one image.
 - `docker-compose.yml` — the local full stack (app image + MySQL) and the host port block.
