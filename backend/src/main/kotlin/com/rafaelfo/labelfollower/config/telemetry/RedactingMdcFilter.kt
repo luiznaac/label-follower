@@ -49,12 +49,14 @@ object Redaction {
         "session",
         "credential",
         "authorization",
+        "oauth_code",
+        "auth_code",
         "cookie",
         "connection_string",
     )
 
     fun redact(mdc: Map<String, String>): Map<String, String> = mdc.mapNotNull { (key, value) ->
-        val normalized = key.lowercase().replace('.', '_')
+        val normalized = key.lowercase().replace('.', '_').replace('-', '_')
         when {
             isBody(normalized) -> null
             isSecret(normalized) -> if (isContainer(value)) null else key to REDACTED
@@ -64,7 +66,7 @@ object Redaction {
 
     private fun isBody(key: String) = key == "body" || key.endsWith(".body") || key.endsWith("_body")
 
-    private fun isSecret(key: String) = secretKeyFragments.any(key::contains)
+    private fun isSecret(key: String) = key == "code" || secretKeyFragments.any(key::contains)
 
     private fun isContainer(value: String): Boolean {
         val trimmed = value.trimStart()

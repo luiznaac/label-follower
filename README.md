@@ -52,6 +52,9 @@ The backend owns the Spotify integration, the label and track store, and the pla
 
 ## Limits
 
+- **Single-user, no-auth API.** The API has no authentication and serves one connected Spotify account and one label store. Run it on loopback or a private network, or add authentication at the reverse proxy — never expose it publicly as-is. The unauthenticated status/exchange/disconnect endpoints and the consolidate/explore endpoints are reachable by anyone who can reach the API.
+- **Plaintext refresh token at rest.** The connected Spotify refresh token is stored unencrypted in the `spotify_account` row in MySQL; anyone who can read that database, its volume or its backups can act as the connected Spotify account. This is accepted for single-user self-hosting — protect the database accordingly.
+- **Public client ID.** The Spotify app client ID is public and committed in `backend/src/main/resources/application.properties`; it is not a secret. Only the client secret is secret and supplied as an environment variable.
 - Live Spotify needs a real app client secret — it rejects a fake value. Offline acceptance does not: the [acceptance runbook](docs/runbooks/acceptance.md) points the API at the in-repo Spotify stub, which accepts a dev-only fixture secret.
 - The Spotify app, its redirect URI and the client secret are a manual third-party setup — see the [Spotify app runbook](docs/runbooks/spotify-app.md).
 - The Consolidate flow creates playlists on the Spotify account the backend holds, so only that account can consolidate.

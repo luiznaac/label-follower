@@ -2,6 +2,16 @@
 
 The third-party steps the Quickstart cannot perform: creating the Spotify app, registering the dev redirect URI and rotating the client secret. The commands themselves live in the README.
 
+## Threat model
+
+The accepted security posture for this single-user app:
+
+- **Single-user, no-auth API scope.** label-follower is built for one operator and one connected Spotify account. The HTTP API has no authentication and no per-user isolation: anyone who can reach the API can read the label/track store, trigger exploration or consolidation, and call the Spotify status, exchange and disconnect endpoints.
+- **Unauthenticated exchange under a private-deployment expectation.** The browser returns the Spotify authorization `code` to the SPA, which posts it to `POST /auth/spotify/exchange`; the backend exchanges it server-side and keeps the refresh token. That exchange endpoint is unauthenticated. Deploy the API on loopback or a private network, or put authentication in front of it at the reverse proxy — never expose it to the public internet as-is.
+- **Plaintext refresh token at rest.** The connected account's refresh token is persisted unencrypted in the `spotify_account` row in MySQL (access tokens stay in memory). Anyone with database access, a database volume or its backups can use the refresh token to act as that Spotify account. This is an accepted risk for single-user self-hosting; protect the database and its backups accordingly.
+- **Public client ID.** The app's client ID is public and committed in `backend/src/main/resources/application.properties` — it is not a secret. The client secret is the only secret and lives in the environment (local `.env` or the deployment's secret store), never in the repo.
+- **Secret redaction.** Logs and telemetry redact token, `Authorization`/`Cookie` and OAuth-code attributes, and the log call sites emit only bounded event attributes — never headers, bodies or tokens. See the [observability contract](../../backend/docs/observability.md) §4.
+
 ## Credentials
 
 - The app's **client ID** is public and lives in `backend/src/main/resources/application.properties` (`spotify.clientId`).
