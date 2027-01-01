@@ -81,6 +81,31 @@ class OurInfoGatewayImpl(
         findCandidateEntity(candidateId)?.let { it.toModel(it.label) }
     }
 
+    override fun confirmCandidate(
+        candidateId: Int,
+        addAlias: Boolean,
+        addOwners: Boolean,
+    ): LabelCandidate = transaction {
+        val entity = findCandidateEntity(candidateId) ?: throw ResourceNotFoundException()
+        if (entity.status != CandidateStatus.PENDING.toStorage()) {
+            throw ConflictException()
+        }
+        val candidate = entity.toModel(entity.label)
+        if (addAlias) {
+            addAliases(entity.label, setOf(candidate.evidence.reportedLabel), clock)
+        }
+        if (addOwners) {
+            val normalizedOwners = candidate.evidence.ownerKeys
+                .map(LabelCanonicalization::ownerKey)
+                .filter { it.isNotBlank() }
+                .toSet()
+            addOwners(entity.label, normalizedOwners, clock)
+        }
+        entity.status = CandidateStatus.ACCEPTED.toStorage()
+        entity.updatedAt = LocalDateTime.now(clock)
+        entity.toModel(entity.label)
+    }
+
     override fun decideCandidate(candidateId: Int, status: CandidateStatus): LabelCandidate = transaction {
         if (status == CandidateStatus.PENDING) {
             throw InvalidArgumentException()

@@ -22,5 +22,7 @@ interface OurInfoGateway {
 
     fun getCandidate(candidateId: Int): LabelCandidate?
 
+    fun confirmCandidate(candidateId: Int, addAlias: Boolean, addOwners: Boolean): LabelCandidate
+
     fun decideCandidate(candidateId: Int, status: CandidateStatus): LabelCandidate
 }
