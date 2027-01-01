@@ -13,15 +13,17 @@ class SpotifyTrackGateway(
 ) {
 
     fun findTrackBy(isrc: String): SpotifyTrack? {
-        val response = spotifyHttpClient.get(
-            url = spotifyConfig.apiUri,
-            path = "v1/search",
-            headers = mapOf("Authorization" to "Bearer ${spotifyAuth.getToken()}"),
-            queryParameters = mapOf(
-                "q" to "isrc:$isrc",
-                "type" to "track",
-            ),
-        ).parsedBody<SearchResponse>()
+        val response = spotifyAuth.withToken { token ->
+            spotifyHttpClient.get(
+                url = spotifyConfig.apiUri,
+                path = "v1/search",
+                headers = mapOf("Authorization" to "Bearer $token"),
+                queryParameters = mapOf(
+                    "q" to "isrc:$isrc",
+                    "type" to "track",
+                ),
+            )
+        }.parsedBody<SearchResponse>()
 
         return response.tracks.items.firstOrNull()
     }
@@ -33,12 +35,14 @@ class SpotifyTrackGateway(
     }
 
     private fun fetchTracksById(albumIds: Set<String>): Set<SpotifyTrack> {
-        return spotifyHttpClient.get(
-            url = spotifyConfig.apiUri,
-            path = "v1/tracks",
-            headers = mapOf("Authorization" to "Bearer ${spotifyAuth.getToken()}"),
-            queryParameters = mapOf("ids" to albumIds.joinToString(separator = ","))
-        ).parsedBody<TracksResponse>().tracks.toSet()
+        return spotifyAuth.withToken { token ->
+            spotifyHttpClient.get(
+                url = spotifyConfig.apiUri,
+                path = "v1/tracks",
+                headers = mapOf("Authorization" to "Bearer $token"),
+                queryParameters = mapOf("ids" to albumIds.joinToString(separator = ","))
+            )
+        }.parsedBody<TracksResponse>().tracks.toSet()
     }
 
     companion object {

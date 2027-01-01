@@ -1,6 +1,6 @@
 package com.rafaelfo.labelfollower.api
 
-import com.rafaelfo.labelfollower.integrations.spotify.SpotifyUserAuth
+import com.rafaelfo.labelfollower.usecases.AuthGateway
 import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PostMapping
@@ -16,22 +16,22 @@ import org.springframework.web.bind.annotation.RestController
 @RestController
 @RequestMapping("/auth/spotify")
 class AuthController(
-    private val spotifyUserAuth: SpotifyUserAuth,
+    private val authGateway: AuthGateway,
 ) {
 
     @GetMapping("/status")
-    fun status() = SpotifyStatusResponse(connected = spotifyUserAuth.isConnected())
+    fun status() = AuthStatusResponse(connected = authGateway.isConnected())
 
     @PostMapping("/exchange")
     fun exchange(@RequestBody request: ExchangeCodeRequest) {
-        spotifyUserAuth.connect(request.code, request.redirectUri)
+        authGateway.connect(request.code, request.redirectUri)
     }
 
     @DeleteMapping
     fun disconnect() {
-        spotifyUserAuth.disconnect()
+        authGateway.disconnect()
     }
 }
 
 data class ExchangeCodeRequest(val code: String, val redirectUri: String)
-data class SpotifyStatusResponse(val connected: Boolean)
+data class AuthStatusResponse(val connected: Boolean)

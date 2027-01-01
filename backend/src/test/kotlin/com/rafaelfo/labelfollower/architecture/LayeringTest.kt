@@ -31,6 +31,19 @@ class LayeringTest :
                 }
         }
 
+        "auth controller must not import Spotify adapters or integrations" {
+            Konsist
+                .scopeFromProject()
+                .files
+                .filter { it.name == "AuthController.kt" }
+                .assertFalse { file ->
+                    file.imports.any {
+                        it.name.startsWith("com.rafaelfo.labelfollower.integrations") ||
+                            it.name.contains("Spotify")
+                    }
+                }
+        }
+
         "models must not import integrations" {
             Konsist
                 .scopeFromProject()

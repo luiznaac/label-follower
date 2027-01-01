@@ -13,11 +13,13 @@ class SpotifyAlbumGateway(
 ) {
 
     fun findAlbumBy(track: SpotifyTrack): SpotifyAlbum {
-        return spotifyHttpClient.get(
-            url = spotifyConfig.apiUri,
-            path = "v1/albums/${track.album!!.id}",
-            headers = mapOf("Authorization" to "Bearer ${spotifyAuth.getToken()}"),
-        ).parsedBody()
+        return spotifyAuth.withToken { token ->
+            spotifyHttpClient.get(
+                url = spotifyConfig.apiUri,
+                path = "v1/albums/${track.album!!.id}",
+                headers = mapOf("Authorization" to "Bearer $token"),
+            )
+        }.parsedBody()
     }
 
     fun findAlbumsById(albumIds: Set<String>): Set<SpotifyAlbum> {
@@ -27,12 +29,14 @@ class SpotifyAlbumGateway(
     }
 
     private fun fetchAlbumsById(albumIds: Set<String>): Set<SpotifyAlbum> {
-        return spotifyHttpClient.get(
-            url = spotifyConfig.apiUri,
-            path = "v1/albums",
-            headers = mapOf("Authorization" to "Bearer ${spotifyAuth.getToken()}"),
-            queryParameters = mapOf("ids" to albumIds.joinToString(separator = ","))
-        ).parsedBody<AlbumsResponse>().albums.toSet()
+        return spotifyAuth.withToken { token ->
+            spotifyHttpClient.get(
+                url = spotifyConfig.apiUri,
+                path = "v1/albums",
+                headers = mapOf("Authorization" to "Bearer $token"),
+                queryParameters = mapOf("ids" to albumIds.joinToString(separator = ","))
+            )
+        }.parsedBody<AlbumsResponse>().albums.toSet()
     }
 
     companion object {

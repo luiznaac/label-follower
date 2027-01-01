@@ -15,26 +15,29 @@ class SpotifyUserPlaylistGateway(
 ) : UserInfoGateway {
 
     override fun createPlaylistWith(label: Label, tracks: Set<Track>) {
-        val userToken = spotifyUserAuth.getFreshAccessToken()
         val spotifyUserId = spotifyUserAuth.getSpotifyUserId()
 
-        val playlistId = spotifyHttpClient.post(
-            url = "${spotifyConfig.apiUri}/v1/users/$spotifyUserId/playlists",
-            headers = mapOf("Authorization" to "Bearer $userToken"),
-            body = mapOf(
-                "name" to "${Instant.now()}-${label.name}",
-            ),
-        ).parsedBody<SpotifyCreatePlaylistResponse>().id
+        val playlistId = spotifyUserAuth.withFreshAccessToken { userToken ->
+            spotifyHttpClient.post(
+                url = "${spotifyConfig.apiUri}/v1/users/$spotifyUserId/playlists",
+                headers = mapOf("Authorization" to "Bearer $userToken"),
+                body = mapOf(
+                    "name" to "${Instant.now()}-${label.name}",
+                ),
+            )
+        }.parsedBody<SpotifyCreatePlaylistResponse>().id
 
         tracks.chunked(size = 5)
             .forEach { chunkedTracks ->
-                spotifyHttpClient.post(
-                    url = "${spotifyConfig.apiUri}/v1/playlists/$playlistId/tracks",
-                    headers = mapOf("Authorization" to "Bearer $userToken"),
-                    body = mapOf(
-                        "uris" to chunkedTracks.map { "spotify:track:${it.spotifyId}" },
-                    ),
-                )
+                spotifyUserAuth.withFreshAccessToken { userToken ->
+                    spotifyHttpClient.post(
+                        url = "${spotifyConfig.apiUri}/v1/playlists/$playlistId/tracks",
+                        headers = mapOf("Authorization" to "Bearer $userToken"),
+                        body = mapOf(
+                            "uris" to chunkedTracks.map { "spotify:track:${it.spotifyId}" },
+                        ),
+                    )
+                }
             }
     }
 }
