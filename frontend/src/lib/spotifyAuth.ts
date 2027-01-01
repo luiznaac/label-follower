@@ -2,8 +2,8 @@
 // comes back is exchanged server-side (see api/queries.ts useExchangeSpotifyCode /
 // AuthController.kt on the backend) — the backend holds the resulting refresh token and stays
 // authenticated permanently, so this file no longer stores or refreshes any token itself.
-// Same registered redirect URI as before this change (frontend/README.md's Spotify app setup
-// note still applies).
+// Same registered redirect URI as before this change (the Spotify app runbook,
+// docs/runbooks/spotify-app.md, still applies).
 //
 // `VITE_SPOTIFY_AUTHORIZE_URL` overrides the consent endpoint, so an offline acceptance run
 // points the real "Conectar Spotify" button at the in-repo stub (docs/runbooks/acceptance.md)

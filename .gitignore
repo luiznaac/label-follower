@@ -31,8 +31,6 @@ hs_err_pid*
 .idea
 build
 
-*.txt
-
 # Local secrets (see .env.example)
 .env
 docker-compose.override.yml

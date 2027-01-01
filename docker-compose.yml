@@ -40,6 +40,9 @@ services:
       - WEB_PORT=8081
       - MYSQL_PORT=3306 # fixed internal port; the host side comes from the mapping below
       - SPRING_PROFILES_ACTIVE=production
+      - OTEL_SERVICE_NAME=label-follower
+      - OTEL_EXPORTER_OTLP_ENDPOINT=${OTEL_EXPORTER_OTLP_ENDPOINT:-http://otel-collector:4318}
+      - TELEMETRY_CONSOLE=${TELEMETRY_CONSOLE:-false} # defaults off; production rejects true
       - SPOTIFY_CLIENT_SECRET=${SPOTIFY_CLIENT_SECRET:?set SPOTIFY_CLIENT_SECRET}
       - MYSQL_HOST=mysql
       - MYSQL_USER=root

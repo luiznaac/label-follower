@@ -23,12 +23,12 @@ repositories {
     mavenCentral()
 }
 
-// Flyway 12's tools.jackson:jackson-databind:3.x needs jackson-annotations 2.21+
+// Flyway's tools.jackson:jackson-databind needs a newer jackson-annotations line
 // (JsonSerializeAs) — without this override, io.spring.dependency-management's BOM pins
-// the whole com.fasterxml.jackson.core family, this one included, to 2.19.x and Flyway
-// dies at runtime with a NoClassDefFoundError. A plain Gradle constraints{} block does
-// NOT win against Spring's forced BOM resolution — has to go through its own DSL. Stays
-// compatible with the older jackson-core/-databind Spring still manages (annotations
+// the whole com.fasterxml.jackson.core family, this one included, to an older line and
+// Flyway dies at runtime with a NoClassDefFoundError. A plain Gradle constraints{} block
+// does NOT win against Spring's forced BOM resolution — has to go through its own DSL.
+// Stays compatible with the older jackson-core/-databind Spring still manages (annotations
 // rarely breaks against nearby core versions).
 dependencyManagement {
     dependencies {
@@ -94,15 +94,15 @@ dependencies {
 
     // Schema migrations. Exposed's migration module only *generates* and *diffs* SQL (see
     // MigrationScripts.kt and the MigrationSchemaTest guard); Flyway is what actually applies
-    // the V*.sql files under db/migration. Flyway stays on 12.x — 13 requires Java 21 and this
-    // module compiles for 17.
+    // the V*.sql files under db/migration. Flyway stays on its current major — the next major
+    // requires a newer Java than this module targets.
     implementation("org.jetbrains.exposed:exposed-migration-core:$exposedVersion")
     implementation("org.jetbrains.exposed:exposed-migration-jdbc:$exposedVersion")
     implementation("org.flywaydb:flyway-core:$flywayVersion")
     implementation("org.flywaydb:flyway-mysql:$flywayVersion")
 
-    // Flyway 12 pulls tools.jackson:jackson-databind:3.x, which needs jackson-annotations
-    // 2.21+ (JsonSerializeAs) — see the dependencyManagement override below.
+    // Flyway pulls tools.jackson:jackson-databind:3.x, which needs a newer jackson-annotations
+    // line (JsonSerializeAs) — see the dependencyManagement override below.
 
     developmentOnly("org.springframework.boot:spring-boot-devtools")
     testImplementation("org.springframework.boot:spring-boot-starter-test")
@@ -139,11 +139,9 @@ val unitTest by tasks.registering(Test::class) {
     testClassesDirs = sourceSets["test"].output.classesDirs
     classpath = sourceSets["test"].runtimeClasspath
     dependsOn(tasks.named("testClasses"))
-    useJUnitPlatform {
-        excludeTags("integration")
-    }
-    // Kotest 5.9 filters on its own `@Tags`, not on the JUnit platform tags `excludeTags` reads,
-    // so the same marker has to be honoured through Kotest's tag expression as well.
+    useJUnitPlatform()
+    // Kotest filters on its own `@Tags` annotation and ignores both the JUnit `@Tag` and the
+    // JUnit platform `excludeTags` filter, so the exclusion rides on Kotest's tag expression.
     systemProperty("kotest.tags", "!integration")
 }
 
@@ -210,9 +208,8 @@ val dockerPreflight by tasks.registering {
 
 tasks.test {
     dependsOn(dockerPreflight)
-    // Testcontainers 1.21.3's shaded docker-java speaks Docker API 1.32 by default, which
-    // Docker 29+ rejects: "client version 1.32 is too old. Minimum supported API version is
-    // 1.40". docker-java takes its client version from the `api.version` property, so pin it
+    // Testcontainers' shaded docker-java speaks an old Docker API version by default, which
+    // Docker 29+ rejects. docker-java takes its client version from the `api.version` property, so pin it
     // to whatever the running daemon advertises instead of hardcoding a number that goes stale
     // again. The `unitTest` lane stays Docker-free — this probe only runs on the full lane,
     // after `dockerPreflight` has already confirmed the CLI and daemon are usable.
@@ -260,7 +257,7 @@ tasks.named<org.springframework.boot.gradle.tasks.run.BootRun>("bootRun") {
 
 // io.spring.dependency-management manages every configuration by default, including
 // detekt-gradle-plugin's own analysis-engine classpath — bumping its bundled Kotlin
-// compiler to whatever this project uses (2.2.x) and breaking detekt's own runtime
+// compiler to whatever this project uses and breaking detekt's own runtime
 // version check. Pin that one configuration back to what detekt was actually built
 // against; see https://detekt.dev/docs/gettingstarted/gradle#dependencies.
 configurations.named("detekt") {
@@ -331,10 +328,10 @@ tasks.register<JavaExec>("migrate") {
     mainClass.set("com.rafaelfo.labelfollower.config.migration.MigratorKt")
 }
 
-// Flyway 12.4+ runs on Jackson 3 (`tools.jackson.*`), whose databind needs the 2.21 line of the
+// Flyway runs on Jackson 3 (`tools.jackson.*`), whose databind needs a newer line of the
 // shared `jackson-annotations` artifact — it reads @JsonSerializeAs while copying configuration
 // extensions, on the `Flyway.configure().load()` path. io.spring.dependency-management otherwise
-// pins that artifact to whatever Spring Boot manages (2.19.2 here), and Flyway dies with a
+// pins that artifact to whatever Spring Boot manages, and Flyway dies with a
 // NoClassDefFoundError before it can migrate anything. Annotations are the most compatible
 // Jackson artifact and are safe to run ahead of databind, so only this one is forced; Spring's
 // own Jackson 2 stack stays on the managed version.

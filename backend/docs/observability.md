@@ -377,7 +377,7 @@ Adopt every scaffold piece — the `usecase` files, `application/telemetry/*`, `
 
 Same scaffold adoption. It already has `StatusPages` + `DomainException`: log the boundary record there (`error.type` from `DomainException.error`) and keep the status-driven path for direct 4xx responses. Large route surface: `http.route` must be the framework's route pattern only, unmatched 404 leaves it absent (verify with `ControllerTestSupport`). `pendingTransfers` 409 stays a stacktrace-free WARN; bodies unchanged. No background jobs, no pool.
 
-### label-follower (Spring MVC, single module, Java 17, Boot 3.5.7)
+### label-follower (Spring MVC, single module, Java, Spring Boot)
 
 Same contract, different wiring. Put `config/telemetry/` files (`Telemetry`, `TelemetryConfig` with `@PreDestroy` flush, `TelemetryResource`, `TelemetryViews`, `RedactingMdcFilter`, `TelemetryJsonProviders`, `TelemetryLogging`, `RequestTelemetryFilter`, `BoundaryTelemetry`, `ServletTelemetryConfig`), `logback-spring.xml` keyed on the existing **`production`** profile (not `prod`), and `opentelemetry-spring-webmvc-6.0` + `opentelemetry-okhttp-3.0` + `opentelemetry-runtime-telemetry-java17`.
 
