@@ -7,5 +7,6 @@ object KotestConfig : AbstractProjectConfig() {
     override val extensions = listOf(
         SpringExtension(),
         MySqlContainerExtension,
+        SpotifyStubExtension,
     )
 }

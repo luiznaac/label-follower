@@ -5,6 +5,7 @@ import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldStartWith
 import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
@@ -29,6 +30,11 @@ class HarnessContractTest : StringSpec({
 
         port shouldNotBe null
         port shouldNotBe "8120"
+    }
+
+    "the harness points Spotify at its stub instead of the live endpoints" {
+        System.getProperty("spotify.authUri") shouldStartWith "http://localhost:"
+        System.getProperty("spotify.apiUri") shouldStartWith "http://localhost:"
     }
 
     "the Spring context boots on the free port against the shared database" {
