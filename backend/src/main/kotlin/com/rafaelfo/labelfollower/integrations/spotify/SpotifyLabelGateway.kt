@@ -21,7 +21,7 @@ class SpotifyLabelGateway(
             path = "v1/search",
             headers = mapOf("Authorization" to "Bearer ${spotifyAuth.getToken()}"),
             queryParameters = spotifySearchQuery(
-                query = "label:\"${label.name}\"",
+                query = "label:\"${label.displayName}\"",
                 type = SpotifySearchType.ALBUM,
                 offset = startingOffset,
             ),

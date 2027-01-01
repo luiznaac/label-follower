@@ -27,7 +27,7 @@ import java.time.ZoneOffset
 
 class SpotifyContractTest : StringSpec({
 
-    val requestedLabel = Label(name = "Label 1", copyrights = setOf("Label 1"))
+    val requestedLabel = Label.seed("Label 1")
 
     "maps a track payload missing its id to upstream_invalid_payload" {
         withHarness { harness ->
@@ -65,7 +65,12 @@ class SpotifyContractTest : StringSpec({
             harness.trackGateway.findTrackBy(ISRC)?.artists.orEmpty() shouldBe emptySet<SpotifyArtist?>()
             harness.gateway.findTrackBy(ISRC) shouldBe TrackLookup(
                 track = Track(name = "Track 1", isrc = ISRC, spotifyId = "track-1"),
-                label = Label(name = "Label 1", copyrights = setOf("Label 1")),
+                label = Label.seed(
+                    reportedLabel = "Label 1",
+                    copyrights = setOf("2023 Label 1"),
+                    ownerKeys = setOf("label 1"),
+                    artistIds = setOf("artist-1"),
+                ),
             )
         }
     }
@@ -94,9 +99,9 @@ class SpotifyContractTest : StringSpec({
             harness.enqueueJson(searchTrackBody(trackPayload()))
             harness.enqueueJson(albumPayload(copyrights = null).toJson())
 
-            harness.gateway.findTrackBy(ISRC)?.label shouldBe Label(
-                name = "Label 1",
-                copyrights = emptySet(),
+            harness.gateway.findTrackBy(ISRC)?.label shouldBe Label.seed(
+                reportedLabel = "Label 1",
+                artistIds = setOf("artist-1"),
             )
         }
     }
@@ -184,7 +189,7 @@ class SpotifyContractTest : StringSpec({
             harness.enqueueJson("""{"id":"playlist-1"}""")
 
             harness.playlistGateway.createPlaylistWith(
-                label = Label(name = "Label 1", copyrights = emptySet()),
+                label = Label.seed("Label 1"),
                 tracks = emptySet(),
             )
 
@@ -205,7 +210,7 @@ class SpotifyContractTest : StringSpec({
             }.toSet()
 
             harness.playlistGateway.createPlaylistWith(
-                label = Label(name = "Label 1", copyrights = emptySet()),
+                label = Label.seed("Label 1"),
                 tracks = tracks,
             )
 
@@ -231,7 +236,7 @@ class SpotifyContractTest : StringSpec({
 
             shouldThrow<UpstreamInvalidPayloadException> {
                 harness.playlistGateway.createPlaylistWith(
-                    label = Label(name = "Label 1", copyrights = emptySet()),
+                    label = Label.seed("Label 1"),
                     tracks = emptySet(),
                 )
             }
@@ -241,7 +246,7 @@ class SpotifyContractTest : StringSpec({
 
             shouldThrow<UpstreamInvalidPayloadException> {
                 harness.playlistGateway.createPlaylistWith(
-                    label = Label(name = "Label 1", copyrights = emptySet()),
+                    label = Label.seed("Label 1"),
                     tracks = emptySet(),
                 )
             }
@@ -324,7 +329,12 @@ class SpotifyContractTest : StringSpec({
 
             lookup shouldBe TrackLookup(
                 track = Track(name = "Track 1", isrc = ISRC, spotifyId = "track-1"),
-                label = Label(name = "Label 1", copyrights = setOf("Label 1")),
+                label = Label.seed(
+                    reportedLabel = "Label 1",
+                    copyrights = setOf("2023 Label 1"),
+                    ownerKeys = setOf("label 1"),
+                    artistIds = setOf("artist-1"),
+                ),
             )
             harness.server.requestCount shouldBe 2
             val search = harness.server.takeRequest()
@@ -504,7 +514,7 @@ private fun trackPayload(
     name: String? = "Track 1",
     isrc: String? = ISRC,
     albumId: String? = "album-1",
-    artists: List<Map<String, Any?>>? = listOf(mapOf("name" to "Artist 1")),
+    artists: List<Map<String, Any?>>? = listOf(mapOf("id" to "artist-1", "name" to "Artist 1")),
 ): Map<String, Any?> = buildMap {
     if (id != null) put("id", id)
     if (name != null) put("name", name)
@@ -527,7 +537,7 @@ private fun albumPayload(
     if (id != null) put("id", id)
     if (name != null) put("name", name)
     if (label != null) put("label", label)
-    if (copyrights != null) put("copyrights", copyrights.map { mapOf("text" to it) })
+    if (copyrights != null) put("copyrights", copyrights.map { mapOf("text" to it, "type" to "P") })
     if (releaseDate != null) put("release_date", releaseDate)
     if (albumType != null) put("album_type", albumType)
     if (tracks != null) put("tracks", mapOf("items" to tracks))

@@ -116,10 +116,10 @@ function normalizeCatalog(catalog) {
       release_date_precision:
         album.release_date_precision ?? releaseDatePrecision(album.release_date),
       album_type: album.album_type ?? "album",
-      // The backend strips "records"/"recordings" from the album label and the year from each
-      // copyright, so the fixture is already in the shape that cleaning produces.
+      // The backend keeps the Spotify-reported album.label verbatim (ADR 0002): the alias key
+      // normalizes it and only P-type copyrights yield a normalized owner key.
       label: label.name,
-      copyrights: [{ text: `${album.release_date.slice(0, 4)} ${label.name}` }],
+      copyrights: [{ text: `${album.release_date.slice(0, 4)} ${label.name}`, type: "P" }],
       tracks: album.tracks.map((track) => ({
         id: track.id,
         name: track.name,
@@ -274,7 +274,7 @@ function trackJson(track, album) {
   return {
     id: track.id,
     name: track.name,
-    artists: [{ name: "Fixture Artist" }],
+    artists: [{ id: "artist-fixture", name: "Fixture Artist" }],
     album: simplifiedAlbum(album),
     external_ids: { isrc: track.isrc },
   };

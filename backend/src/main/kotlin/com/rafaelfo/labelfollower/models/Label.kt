@@ -1,24 +1,53 @@
 package com.rafaelfo.labelfollower.models
 
 data class Label(
-    val name: String,
-    val copyrights: Set<String>,
+    val canonicalName: String,
+    val displayName: String,
+    val aliases: Set<String> = emptySet(),
+    val ownerKeys: Set<String> = emptySet(),
+    val artistIds: Set<String> = emptySet(),
+    val copyrights: Set<String> = emptySet(),
 ) {
-    override fun toString(): String {
-        return "$name - ${copyrights.joinToString(" / ")}"
+
+    val aliasKeys: Set<String>
+        get() = aliases.map(LabelCanonicalization::canonicalKey).toSet()
+
+    fun admits(reportedLabel: String): Boolean =
+        membershipOf(reportedLabel = reportedLabel, reportedOwnerKeys = emptySet()) ==
+            LabelMembership.Admitted
+
+    fun membershipOf(reportedLabel: String, reportedOwnerKeys: Set<String>): LabelMembership {
+        val aliasMatches = LabelCanonicalization.canonicalKey(reportedLabel) in aliasKeys
+        val normalizedOwners = reportedOwnerKeys.map(LabelCanonicalization::ownerKey).toSet()
+        val matchedOwners = ownerKeys.intersect(normalizedOwners)
+        return when {
+            aliasMatches -> LabelMembership.Admitted
+            matchedOwners.isNotEmpty() -> LabelMembership.Candidate(matchedOwners)
+            else -> LabelMembership.Unmatched
+        }
     }
 
-    fun matches(label: Label): Boolean {
-        val copyrightMatch =
-            copyrights.isEmpty() ||
-                label.copyrights.isEmpty() ||
-                copyrights.any { thisCopyright ->
-                    label.copyrights.any { otherCopyright -> thisCopyright matches otherCopyright }
-                }
+    fun accepting(release: AcceptedRelease): Label = copy(
+        aliases = aliases + release.reportedLabel,
+        ownerKeys = ownerKeys + release.ownerKeys,
+        artistIds = artistIds + release.artistIds,
+    )
 
-        return name == label.name && copyrightMatch
+    override fun toString(): String = "$displayName - ${copyrights.joinToString(" / ")}"
+
+    companion object {
+        fun seed(
+            reportedLabel: String,
+            copyrights: Set<String> = emptySet(),
+            ownerKeys: Set<String> = emptySet(),
+            artistIds: Set<String> = emptySet(),
+        ): Label = Label(
+            canonicalName = LabelCanonicalization.canonicalKey(reportedLabel),
+            displayName = reportedLabel,
+            aliases = setOf(reportedLabel),
+            ownerKeys = ownerKeys,
+            artistIds = artistIds,
+            copyrights = copyrights,
+        )
     }
 }
-
-private infix fun String.matches(other: String) =
-    contains(other, ignoreCase = true) || other.contains(this, ignoreCase = true)

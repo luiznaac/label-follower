@@ -19,7 +19,8 @@ class SpotifyGateway(
     override fun findTrackBy(isrc: String): TrackLookup? {
         val spotifyTrack = spotifyTrackGateway.findTrackBy(isrc) ?: return null
         val track = spotifyTrack.toTrack()
-        val label = spotifyAlbumGateway.findAlbumBy(spotifyTrack).toLabel()
+        val label = spotifyAlbumGateway.findAlbumBy(spotifyTrack)
+            .toLabel(additionalArtistIds = spotifyTrack.artistIds())
 
         return TrackLookup(track = track, label = label)
     }
@@ -29,7 +30,7 @@ class SpotifyGateway(
             .map { it.requireId() }
             .toSet()
             .let { spotifyAlbumGateway.findAlbumsById(it) }
-            .filter { label.matches(it.toLabel()) }
+            .filter { label.admits(it.requireLabel()) }
             .filter { interval.contains(ReleaseDate.parse(it.requireReleaseDate())) }
         val tracksById = tracksById(albums.flatMap { it.requireTrackItems() }.map { it.requireId() }.toSet())
 

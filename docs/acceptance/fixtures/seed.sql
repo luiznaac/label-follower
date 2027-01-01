@@ -3,19 +3,33 @@
 -- stub's *second* Monstercat release as new and exercises the playlist-creation path — the
 -- explorer journey uses the separate NCS label, so the two journeys do not cannibalise each other.
 --
--- Metadata mirrors the Spotify stub's fixtures (scripts/spotify-stub.mjs): album labels and
--- copyrights are already in the cleaned shape SpotifyAlbum.toLabel() produces.
+-- Metadata mirrors the Spotify stub's fixtures (scripts/spotify-stub.mjs): the label carries the
+-- raw Spotify-reported display name, its normalized alias/owner keys, and the raw copyright text.
 
-INSERT INTO label (canonical_name, created_at)
-SELECT 'Monstercat', NOW(6) FROM DUAL
-WHERE NOT EXISTS (SELECT 1 FROM label WHERE canonical_name = 'Monstercat');
+INSERT INTO label (canonical_name, display_name, created_at)
+SELECT 'monstercat', 'Monstercat', NOW(6) FROM DUAL
+WHERE NOT EXISTS (SELECT 1 FROM label WHERE canonical_name = 'monstercat');
+
+INSERT INTO label_alias (label_id, alias_text, alias_key, created_at)
+SELECT l.id, 'Monstercat', 'monstercat', NOW(6)
+FROM label l
+WHERE l.canonical_name = 'monstercat'
+  AND NOT EXISTS (SELECT 1 FROM label_alias a WHERE a.alias_key = 'monstercat');
+
+INSERT INTO label_owner (label_id, owner_key, created_at)
+SELECT l.id, 'monstercat', NOW(6)
+FROM label l
+WHERE l.canonical_name = 'monstercat'
+  AND NOT EXISTS (
+    SELECT 1 FROM label_owner o WHERE o.label_id = l.id AND o.owner_key = 'monstercat'
+  );
 
 INSERT INTO label_copyright (label_id, copyright_text, created_at)
-SELECT l.id, 'Monstercat', NOW(6)
+SELECT l.id, '2023 Monstercat', NOW(6)
 FROM label l
-WHERE l.canonical_name = 'Monstercat'
+WHERE l.canonical_name = 'monstercat'
   AND NOT EXISTS (
-    SELECT 1 FROM label_copyright c WHERE c.label_id = l.id AND c.copyright_text = 'Monstercat'
+    SELECT 1 FROM label_copyright c WHERE c.label_id = l.id AND c.copyright_text = '2023 Monstercat'
   );
 
 INSERT INTO track (spotify_id, isrc, `name`, created_at)
@@ -25,7 +39,7 @@ WHERE NOT EXISTS (SELECT 1 FROM track WHERE isrc = 'CAMON2300001');
 INSERT INTO label_track (label_id, track_id, created_at)
 SELECT l.id, t.id, NOW(6)
 FROM label l, track t
-WHERE l.canonical_name = 'Monstercat'
+WHERE l.canonical_name = 'monstercat'
   AND t.isrc = 'CAMON2300001'
   AND NOT EXISTS (
     SELECT 1 FROM label_track lt WHERE lt.label_id = l.id AND lt.track_id = t.id

@@ -24,7 +24,7 @@ class TrackFinderTest : StringSpec({
     "should correctly find track by isrc" {
         val isrc = "USRC11700001"
         val track = Track(name = "Track 1", isrc = isrc, spotifyId = "1")
-        val lookup = TrackLookup(track = track, label = Label(name = "Label 1", copyrights = emptySet()))
+        val lookup = TrackLookup(track = track, label = Label.seed("Label 1"))
         every { trackGateway.findTrackBy(any()) } returns lookup
 
         finder.findBy(isrc) shouldBe track
@@ -37,7 +37,7 @@ class TrackFinderTest : StringSpec({
     "should return the single lookup with its album/label evidence" {
         val isrc = "USRC11700001"
         val track = Track(name = "Track 1", isrc = isrc, spotifyId = "1")
-        val label = Label(name = "Label 1", copyrights = setOf("Label 1"))
+        val label = Label.seed("Label 1", copyrights = setOf("Label 1"))
         val lookup = TrackLookup(track = track, label = label)
         every { trackGateway.findTrackBy(any()) } returns lookup
 

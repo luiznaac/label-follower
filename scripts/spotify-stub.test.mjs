@@ -113,6 +113,7 @@ test("albums by id include tracks and copyrights, tracks by id include the isrc"
   const first = albums.json.albums[0];
   assert.equal(first.label, "Monstercat");
   assert.equal(first.copyrights[0].text, "2023 Monstercat");
+  assert.equal(first.copyrights[0].type, "P");
   assert.equal(first.tracks.items.length, 1);
 
   const tracks = call(stub, "GET", "/v1/tracks?ids=trk-mon-1,trk-mon-2", { headers: BEARER });

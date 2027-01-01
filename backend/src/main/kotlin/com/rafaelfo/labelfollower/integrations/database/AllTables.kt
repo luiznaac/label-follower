@@ -7,6 +7,9 @@ import org.jetbrains.exposed.v1.core.Table
 // `generateMigrationScript` Gradle task. A new *Table object must be added here.
 val allTables: Array<Table> = arrayOf(
     LabelTable,
+    LabelAliasTable,
+    LabelOwnerTable,
+    LabelArtistTable,
     LabelCopyrightTable,
     TrackTable,
     LabelTrackTable,
