@@ -18,9 +18,11 @@ class OkHttpConfig(
 ) {
 
     @Bean
-    fun outboundHttpClient(): Call.Factory = OkHttpTelemetry.create(openTelemetry)
-        .createCallFactory(outboundOkHttpClient())
+    fun outboundHttpClient(): Call.Factory = instrumentedCallFactory(openTelemetry, outboundOkHttpClient())
 }
+
+internal fun instrumentedCallFactory(openTelemetry: OpenTelemetry, client: OkHttpClient): Call.Factory =
+    OkHttpTelemetry.create(openTelemetry).createCallFactory(client)
 
 internal fun outboundOkHttpClient(): OkHttpClient = OkHttpClient.Builder()
     .connectTimeout(CONNECT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
