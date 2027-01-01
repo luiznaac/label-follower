@@ -2,8 +2,8 @@ package com.rafaelfo.labelfollower.integrations.spotify
 
 import com.rafaelfo.labelfollower.integrations.database.SpotifyAccountEntity
 import com.rafaelfo.labelfollower.integrations.database.SpotifyAccountTable
-import com.rafaelfo.labelfollower.integrations.httputils.RafaHttp
 import com.rafaelfo.labelfollower.integrations.httputils.parsedBody
+import com.rafaelfo.labelfollower.usecases.error.UpstreamInvalidPayloadException
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import org.springframework.stereotype.Component
@@ -19,7 +19,7 @@ import java.time.LocalDateTime
 @Component
 class SpotifyUserAuth(
     private val spotifyConfig: SpotifyConfig,
-    private val rafaHttp: RafaHttp,
+    private val spotifyHttpClient: SpotifyHttpClient,
     private val clock: Clock,
 ) {
 
@@ -42,7 +42,7 @@ class SpotifyUserAuth(
         )
         val spotifyUserId = fetchSpotifyUserId(response.access_token)
         val refreshToken = response.refresh_token
-            ?: error("Spotify did not return a refresh token for the authorization_code grant")
+            ?: throw UpstreamInvalidPayloadException()
 
         saveAccount(spotifyUserId, refreshToken, response.scope.orEmpty())
         cacheAccessToken(response)
@@ -89,18 +89,19 @@ class SpotifyUserAuth(
     }
 
     private fun requestToken(formBody: Map<String, String>): SpotifyTokenResponse {
-        return rafaHttp.post(
+        return spotifyHttpClient.post(
             url = spotifyConfig.authUri,
             formBody = formBody,
             headers = mapOf(
                 "Content-Type" to "application/x-www-form-urlencoded",
                 "Authorization" to spotifyConfig.buildAuthorizationHeader(),
             ),
+            tokenRequest = true,
         ).parsedBody()
     }
 
     private fun fetchSpotifyUserId(userAccessToken: String): String {
-        return rafaHttp.get(
+        return spotifyHttpClient.get(
             url = spotifyConfig.apiUri,
             path = "v1/me",
             headers = mapOf("Authorization" to "Bearer $userAccessToken"),

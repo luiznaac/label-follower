@@ -1,6 +1,5 @@
 package com.rafaelfo.labelfollower.integrations.spotify
 
-import com.rafaelfo.labelfollower.integrations.httputils.RafaHttp
 import com.rafaelfo.labelfollower.integrations.httputils.parsedBody
 import com.rafaelfo.labelfollower.usecases.telemetry.EventLevel
 import com.rafaelfo.labelfollower.usecases.telemetry.TelemetryAttributes
@@ -14,7 +13,7 @@ import java.util.Base64
 @Component
 class SpotifyAuth(
     private val spotifyConfig: SpotifyConfig,
-    private val rafaHttp: RafaHttp,
+    private val spotifyHttpClient: SpotifyHttpClient,
     private val clock: Clock,
 ) {
 
@@ -46,13 +45,14 @@ class SpotifyAuth(
     }
 
     private fun requestNewToken() {
-        val response = rafaHttp.post(
+        val response = spotifyHttpClient.post(
             url = spotifyConfig.authUri,
             formBody = mapOf("grant_type" to "client_credentials"),
             headers = mapOf(
                 "Content-Type" to "application/x-www-form-urlencoded",
                 "Authorization" to spotifyConfig.buildAuthorizationHeader(),
             ),
+            tokenRequest = true,
         )
 
         response.parsedBody<AuthResponse>().also {

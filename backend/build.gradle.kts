@@ -67,7 +67,6 @@ dependencies {
     implementation("org.jetbrains.kotlin:kotlin-stdlib-jdk8")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.11.0")
     implementation("com.squareup.okhttp3:okhttp:5.5.1")
-    implementation("com.google.code.gson:gson:2.15.0")
 
     // Telemetry — OpenTelemetry logs + metrics over OTLP, no traces (see docs/observability.md).
     // The OTel API is plain; the SDK, exporters, appenders and framework instrumentation stay in

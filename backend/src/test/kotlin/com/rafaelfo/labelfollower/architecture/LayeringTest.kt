@@ -48,7 +48,7 @@ class LayeringTest :
                 .withPackage("com.rafaelfo.labelfollower.models..")
                 .assertFalse { file ->
                     file.imports.any { import ->
-                        listOf("org.springframework", "org.jetbrains.exposed", "okhttp3", "com.google.gson")
+                        listOf("org.springframework", "org.jetbrains.exposed", "okhttp3", "tools.jackson")
                             .any { import.name.startsWith(it) }
                     }
                 }
