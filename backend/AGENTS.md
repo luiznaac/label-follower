@@ -47,7 +47,7 @@ Example: adding a new way to discover tracks.
 
 ## Code style
 
-Detekt 1.23.6 + `detekt-formatting`, split `config/detekt/config.yml` + `format.yml` — but this is an **older iteration** of the shared template: `ForbiddenComment` still uses `values: ['FIXME:', 'STOPSHIP:', 'TODO:']` rather than the newer `comments: [{value: ...}]` structure used in `environments/kotlin`. **Do not "fix" this to match the other repos unless asked** — it's a known, harmless divergence, not a defect.
+Detekt + `detekt-formatting`, split `config/detekt/config.yml` + `format.yml` — but this is an **older iteration** of the shared template: `ForbiddenComment` still uses `values: ['FIXME:', 'STOPSHIP:', 'TODO:']` rather than the newer `comments: [{value: ...}]` structure used in `environments/kotlin`. **Do not "fix" this to match the other repos unless asked** — it's a known, harmless divergence, not a defect.
 
 Run `./gradlew detekt` before finishing a change.
 
@@ -79,9 +79,9 @@ Two lanes:
 ./gradlew test --no-daemon       # every spec, Docker-backed ones included (the CI lane)
 ```
 
-`unitTest` is a `Test` task over the same source set with the `integration` tag excluded. That tag is the convention for any spec that needs a Docker daemon: `MigrationSchemaTest` carries it today, as `@Tag("integration")` plus Kotest's `@Tags("integration")` — Kotest 5.9 filters on its own annotation and does not read the JUnit one. `test` still runs everything and depends on `dockerPreflight`, which probes `docker info` (30s limit) and fails in seconds — CLI missing, non-zero exit (a permission-denied socket included) or no return within 30s — with a message naming the Docker-free lane, instead of leaving an opaque `DockerClientProviderStrategy` error in the HTML report.
+`unitTest` is a `Test` task over the same source set with the `integration` tag excluded. That tag is the convention for any spec that needs a Docker daemon: `MigrationSchemaTest` carries it today as Kotest's `@Tags("integration")`. Kotest filters on its own annotation and ignores both the JUnit `@Tag` and the JUnit platform `excludeTags` filter, so the exclusion rides on Kotest's tag expression (`kotest.tags=!integration`), not on a second marker. `test` still runs everything and depends on `dockerPreflight`, which probes `docker info` (30s limit) and fails in seconds — CLI missing, non-zero exit (a permission-denied socket included) or no return within 30s — with a message naming the Docker-free lane, instead of leaving an opaque `DockerClientProviderStrategy` error in the HTML report.
 
-`test` also pins Testcontainers' `api.version` system property to the daemon's advertised Docker API version (`docker version --format '{{.Server.APIVersion}}'`). Testcontainers 1.21.3's shaded docker-java otherwise speaks API `1.32`, which Docker 29+ rejects outright — that probe keeps the suite portable instead of hardcoding a version that goes stale.
+`test` also pins Testcontainers' `api.version` system property to the daemon's advertised Docker API version (`docker version --format '{{.Server.APIVersion}}'`). Testcontainers' shaded docker-java otherwise speaks an old Docker API version, which Docker 29+ rejects outright — that probe keeps the suite portable instead of hardcoding a version that goes stale.
 
 Existing tests to use as a style reference: `SpotifyAuthTest.kt`, `LabelIntrospectorTest.kt`, `TrackFinderTest.kt`; the telemetry contract suites live under `config/telemetry/`, `integrations/httputils/` and `usecases/health/`, with `api/HealthControllerTest.kt` covering the HTTP surface.
 
@@ -131,7 +131,7 @@ The four host ports the project owns (api `8120`, web `8121`, mysql `8122`, fron
 
 ## Git
 
-Remote: `git@github.com:luiznaac/label-follower.git`. Commits are lowercase, imperative/gerund (`"Persisting tracks to txt"`, `"Fixing tests"`), merged via numbered PRs. `.gitignore` ignores `*.txt` — a leftover from the pre-MySQL flat-file persistence (see "Configuration"); harmless, kept for old checkouts, no longer relevant to how the app persists data.
+Remote: `git@github.com:luiznaac/label-follower.git`. Commits are lowercase, imperative/gerund (`"Persisting tracks to txt"`, `"Fixing tests"`), merged via numbered PRs.
 
 ## Related repositories
 
