@@ -120,4 +120,65 @@ class LabelCandidateIntegrationTest : StringSpec({
             gateway.decideCandidate(999, CandidateStatus.ACCEPTED)
         }
     }
+
+    "confirming with both defaults adds the reported label alias and normalized owners" {
+        val gateway = getBean<OurInfoGateway>()
+        getBean<TrackRecorder>().record(label, emptySet())
+        val candidate = gateway.recordCandidate(
+            label,
+            evidence.copy(
+                reportedLabel = "Different Label",
+                ownerKeys = setOf("℗ 2026 A24 Music", "Second Owner"),
+            ),
+        )
+
+        val confirmed = gateway.confirmCandidate(candidate.id, addAlias = true, addOwners = true)
+
+        confirmed.status shouldBe CandidateStatus.ACCEPTED
+        val updated = gateway.getLabelBy(label.canonicalName)
+        updated?.aliases shouldBe setOf("Monstercat", "Different Label")
+        updated?.ownerKeys shouldBe setOf("monstercat", "a24 music", "second owner")
+    }
+
+    "confirming with addAlias only leaves the owners unchanged" {
+        val gateway = getBean<OurInfoGateway>()
+        getBean<TrackRecorder>().record(label, emptySet())
+        val candidate = gateway.recordCandidate(label, evidence.copy(reportedLabel = "Different Label"))
+
+        gateway.confirmCandidate(candidate.id, addAlias = true, addOwners = false).status shouldBe
+            CandidateStatus.ACCEPTED
+        val updated = gateway.getLabelBy(label.canonicalName)
+        updated?.aliases shouldBe setOf("Monstercat", "Different Label")
+        updated?.ownerKeys shouldBe setOf("monstercat")
+    }
+
+    "confirming with addOwners only leaves the aliases unchanged" {
+        val gateway = getBean<OurInfoGateway>()
+        getBean<TrackRecorder>().record(label, emptySet())
+        val candidate = gateway.recordCandidate(
+            label,
+            evidence.copy(ownerKeys = setOf("℗ 2026 A24 Music")),
+        )
+
+        gateway.confirmCandidate(candidate.id, addAlias = false, addOwners = true).status shouldBe
+            CandidateStatus.ACCEPTED
+        val updated = gateway.getLabelBy(label.canonicalName)
+        updated?.aliases shouldBe setOf("Monstercat")
+        updated?.ownerKeys shouldBe setOf("monstercat", "a24 music")
+    }
+
+    "confirming an unknown candidate is a 404 and a decided candidate is a conflict" {
+        val gateway = getBean<OurInfoGateway>()
+        getBean<TrackRecorder>().record(label, emptySet())
+        val candidate = gateway.recordCandidate(label, evidence)
+        gateway.decideCandidate(candidate.id, CandidateStatus.REJECTED)
+
+        shouldThrow<ResourceNotFoundException> {
+            gateway.confirmCandidate(999, addAlias = true, addOwners = true)
+        }
+        shouldThrow<ConflictException> {
+            gateway.confirmCandidate(candidate.id, addAlias = true, addOwners = true)
+        }
+        gateway.getCandidate(candidate.id)?.status shouldBe CandidateStatus.REJECTED
+    }
 })

@@ -1,11 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { transitionCandidate } from "../lib/candidates.ts";
 import { isValidIsrc, normalizeIsrc } from "../lib/isrc.ts";
 import { api } from "./client.ts";
+import type { CandidateStatus, LabelCandidate } from "./types.ts";
 
 export const keys = {
   track: (isrc: string) => ["track", isrc] as const,
   labelCatalog: (isrc: string) => ["introspect", "fromTrack", isrc] as const,
   spotifyStatus: ["auth", "spotify", "status"] as const,
+  candidates: (status: CandidateStatus = "pending") => ["label", "candidates", status] as const,
+  candidatesAll: ["label", "candidates"] as const,
 };
 
 export function useTrack(rawIsrc: string) {
@@ -68,4 +72,48 @@ export function useConsolidate() {
   return useMutation({
     mutationFn: () => api.consolidate(),
   });
+}
+
+/** GET /label/candidates?status=... — defaults to the pending queue. */
+export function useCandidates(status: CandidateStatus = "pending") {
+  return useQuery({
+    queryKey: keys.candidates(status),
+    queryFn: () => api.getCandidates(status),
+  });
+}
+
+/** POST /label/candidates/{id}/confirm — transitions the row and refreshes the candidate table. */
+export function useConfirmCandidate() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (candidateId: number) => api.confirmCandidate(candidateId),
+    onSuccess: (_data, candidateId) => {
+      markDecided(qc, candidateId, "accepted");
+      return qc.invalidateQueries({ queryKey: keys.candidatesAll });
+    },
+  });
+}
+
+/** POST /label/candidates/{id}/reject — transitions the row and refreshes the candidate table. */
+export function useRejectCandidate() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (candidateId: number) => api.rejectCandidate(candidateId),
+    onSuccess: (_data, candidateId) => {
+      markDecided(qc, candidateId, "rejected");
+      return qc.invalidateQueries({ queryKey: keys.candidatesAll });
+    },
+  });
+}
+
+function markDecided(
+  qc: ReturnType<typeof useQueryClient>,
+  candidateId: number,
+  decision: "accepted" | "rejected",
+) {
+  qc.setQueryData<LabelCandidate[]>(keys.candidates("pending"), (old) =>
+    old?.map((candidate) =>
+      candidate.id === candidateId ? transitionCandidate(candidate, decision) : candidate,
+    ),
+  );
 }
