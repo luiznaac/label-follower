@@ -71,3 +71,15 @@ _Avoid_: error message, status text
 **Connected account**:
 The single Spotify account label-follower currently acts on; disconnected when its credentials are rejected.
 _Avoid_: session, token
+
+**Soundeo check**:
+The triage that splits a **Source playlist** into an in-Soundeo and a not-in-Soundeo **Destination playlist** by looking each track up on Soundeo.
+_Avoid_: Soundeo sync, Soundeo split
+
+**Source playlist**:
+The configured Spotify playlist a Soundeo check reads tracks from.
+_Avoid_: origin playlist, input playlist
+
+**Destination playlist**:
+One of the two configured Spotify playlists a Soundeo check moves matched or confirmed-miss tracks into.
+_Avoid_: output playlist, target playlist

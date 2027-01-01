@@ -26,5 +26,6 @@ CREATE TABLE IF NOT EXISTS playlist_run (id INT AUTO_INCREMENT PRIMARY KEY, labe
 ALTER TABLE playlist_run ADD CONSTRAINT playlist_run_open_label_id_unique UNIQUE (open_label_id);
 CREATE TABLE IF NOT EXISTS playlist_run_track (id INT AUTO_INCREMENT PRIMARY KEY, run_id INT NOT NULL, isrc VARCHAR(32) NOT NULL, spotify_track_id VARCHAR(64) NOT NULL, `name` VARCHAR(255) NOT NULL, added BOOLEAN NOT NULL, created_at DATETIME(6) NOT NULL, updated_at DATETIME(6) NOT NULL, CONSTRAINT fk_playlist_run_track_run_id__id FOREIGN KEY (run_id) REFERENCES playlist_run(id) ON DELETE RESTRICT ON UPDATE RESTRICT);
 ALTER TABLE playlist_run_track ADD CONSTRAINT playlist_run_track_run_id_isrc_unique UNIQUE (run_id, isrc);
+CREATE TABLE IF NOT EXISTS soundeo_config (id INT AUTO_INCREMENT PRIMARY KEY, source_playlist_id VARCHAR(64) NOT NULL, in_soundeo_playlist_id VARCHAR(64) NOT NULL, not_in_soundeo_playlist_id VARCHAR(64) NOT NULL, created_at DATETIME(6) NOT NULL, updated_at DATETIME(6) NOT NULL);
 CREATE TABLE IF NOT EXISTS spotify_account (id INT AUTO_INCREMENT PRIMARY KEY, spotify_user_id VARCHAR(64) NOT NULL, refresh_token VARCHAR(512) NOT NULL, scopes VARCHAR(255) NOT NULL, created_at DATETIME(6) NOT NULL, updated_at DATETIME(6) NOT NULL);
 ALTER TABLE spotify_account ADD CONSTRAINT spotify_account_spotify_user_id_unique UNIQUE (spotify_user_id);

@@ -11,6 +11,7 @@
 //   GET  /v1/tracks          track lookups by ?ids=
 //   GET  /v1/artists/{id}/albums  Get Artist's Albums, paged
 //   POST /v1/me/playlists    create a playlist
+//   GET  /v1/playlists/{id}  read a playlist's name and track count
 //   POST /v1/playlists/{id}/items  add items to a playlist
 //   GET  /v1/playlists/{id}/items  read a playlist's items
 //   GET  /_stub/playlists    the playlists built this run, for acceptance evidence
@@ -44,7 +45,14 @@ export const DEFAULT_CLIENT_ID = "5a5af3ea4d104213872ebff79136fcda";
 export const DEFAULT_CLIENT_SECRET = "dev-spotify-client-secret";
 export const DEV_USER_ID = "dev-user";
 export const AUTHORIZATION_CODE = "dev-authorization-code";
-export const SCOPE = "playlist-modify-public playlist-modify-private";
+export const SCOPE =
+  "playlist-modify-public playlist-modify-private playlist-read-private playlist-read-collaborative";
+
+export const DEFAULT_PLAYLISTS = [
+  { id: "4pX2kL9sQe7mN1vT8wYb3C", name: "pick", trackCount: 132 },
+  { id: "7rB5nM3dF6hJ2kP9xQwZ4e", name: "in soundeo", trackCount: 57 },
+  { id: "2sW8cV4gT1yH6uJ3zXaN7m", name: "not in soundeo", trackCount: 75 },
+];
 
 const DEFAULT_EXPIRES_IN = 3600;
 const SHORT_LIVED_EXPIRES_IN = 1;
@@ -418,6 +426,12 @@ function matchPlaylistItems(method, pathname) {
   return match ? { playlistId: match[1] } : null;
 }
 
+function matchPlaylistMetadata(method, pathname) {
+  if (method !== "GET") return null;
+  const match = /^\/v1\/playlists\/([^/]+)$/.exec(pathname);
+  return match ? { playlistId: match[1] } : null;
+}
+
 function trackIdFromUri(uri) {
   if (typeof uri !== "string") return null;
   const match = /^spotify:track:(.+)$/.exec(uri);
@@ -710,6 +724,25 @@ export function createStub({
       };
       playlists.push(playlist);
       return json(201, { id: playlist.id, name: playlist.name });
+    }
+
+    const metadataMatch = matchPlaylistMetadata(method, pathname);
+    if (metadataMatch) {
+      const built = playlists.find((candidate) => candidate.id === metadataMatch.playlistId);
+      if (built) {
+        return json(200, {
+          id: built.id,
+          name: built.name,
+          tracks: { total: built.uris.length },
+        });
+      }
+      const fixture = DEFAULT_PLAYLISTS.find((candidate) => candidate.id === metadataMatch.playlistId);
+      if (!fixture) return apiError(404, "Playlist not found");
+      return json(200, {
+        id: fixture.id,
+        name: fixture.name,
+        tracks: { total: fixture.trackCount },
+      });
     }
 
     const itemsMatch = matchPlaylistItems(method, pathname);

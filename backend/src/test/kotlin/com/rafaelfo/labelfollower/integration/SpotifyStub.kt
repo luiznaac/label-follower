@@ -47,9 +47,16 @@ data class HoldFault(
 ) : StubFault
 
 private const val TOKEN_PATH = "/api/token"
+private val STUB_SCOPES = listOf(
+    "playlist-modify-public",
+    "playlist-modify-private",
+    "playlist-read-private",
+    "playlist-read-collaborative",
+).joinToString(" ")
 private const val HOLD_TIMEOUT_SECONDS = 10L
 private val LABEL_QUERY = Regex("""label:\s*"?([^"]+)"?""")
 private val PLAYLIST_ITEMS_PATH = Regex("^/v1/playlists/([^/]+)/items$")
+private val PLAYLIST_PATH = Regex("^/v1/playlists/([^/]+)$")
 private val ARTIST_ALBUMS_PATH = Regex("^/v1/artists/[^/]+/albums$")
 
 class SpotifyStub {
@@ -57,6 +64,7 @@ class SpotifyStub {
     private val lock = Any()
     private var catalog: Map<String, List<StubAlbum>> = emptyMap()
     private val playlists = linkedMapOf<String, PlaylistFixture>()
+    private val registeredPlaylists = linkedMapOf<String, StubPlaylist>()
     private var playlistSequence = 0
     private val faults = mutableListOf<StubFault>()
     private val requestLog = mutableListOf<StubRequest>()
@@ -65,9 +73,16 @@ class SpotifyStub {
         synchronized(lock) {
             this.catalog = catalog
             playlists.clear()
+            registeredPlaylists.clear()
             playlistSequence = 0
             faults.clear()
             requestLog.clear()
+        }
+    }
+
+    fun registerPlaylist(id: String, name: String, trackCount: Int) {
+        synchronized(lock) {
+            registeredPlaylists[id] = StubPlaylist(id = id, name = name, trackCount = trackCount)
         }
     }
 
@@ -112,6 +127,7 @@ class SpotifyStub {
             method == "POST" && PLAYLIST_ITEMS_PATH.matches(path) ->
                 addItems(playlistIdFrom(path), body)
             method == "GET" && PLAYLIST_ITEMS_PATH.matches(path) -> readItems(playlistIdFrom(path))
+            method == "GET" && PLAYLIST_PATH.matches(path) -> playlistMetadata(playlistPathId(path))
             else -> errorResponse(404, "Not found")
         }
     }
@@ -122,7 +138,7 @@ class SpotifyStub {
             mapOf(
                 "access_token" to "stub-user-token",
                 "token_type" to "Bearer",
-                "scope" to "playlist-modify-public playlist-modify-private",
+                "scope" to STUB_SCOPES,
                 "expires_in" to "3600",
                 "refresh_token" to "stub-refresh-token",
             ),
@@ -132,7 +148,7 @@ class SpotifyStub {
             mapOf(
                 "access_token" to "stub-refreshed-token",
                 "token_type" to "Bearer",
-                "scope" to "playlist-modify-public playlist-modify-private",
+                "scope" to STUB_SCOPES,
                 "expires_in" to "3600",
             ),
         )
@@ -195,9 +211,36 @@ class SpotifyStub {
         val label = catalog.keys.firstOrNull { key -> name?.endsWith("-$key") == true }
         return faulted(StubOperation.PLAYLIST_CREATE, label) {
             val id = "playlist-${++playlistSequence}"
-            playlists[id] = PlaylistFixture(label = label.orEmpty(), uris = mutableListOf())
+            playlists[id] = PlaylistFixture(
+                label = label.orEmpty(),
+                name = name.orEmpty(),
+                uris = mutableListOf(),
+            )
             json(200, mapOf("id" to id))
         }
+    }
+
+    private fun playlistMetadata(playlistId: String): MockResponse {
+        val registered = registeredPlaylists[playlistId]
+        if (registered != null) {
+            return json(
+                200,
+                mapOf(
+                    "id" to registered.id,
+                    "name" to registered.name,
+                    "tracks" to mapOf("total" to registered.trackCount),
+                ),
+            )
+        }
+        val fixture = playlists[playlistId] ?: return errorResponse(404, "Playlist not found")
+        return json(
+            200,
+            mapOf(
+                "id" to playlistId,
+                "name" to fixture.name,
+                "tracks" to mapOf("total" to fixture.uris.size),
+            ),
+        )
     }
 
     private fun addItems(playlistId: String, body: String): MockResponse {
@@ -270,7 +313,14 @@ private typealias JsonObject = Map<String, Any?>
 
 private data class PlaylistFixture(
     val label: String,
+    val name: String,
     val uris: MutableList<String>,
+)
+
+private data class StubPlaylist(
+    val id: String,
+    val name: String,
+    val trackCount: Int,
 )
 
 private data class LocatedAlbum(val label: String, val album: StubAlbum)
@@ -278,6 +328,10 @@ private data class LocatedTrack(val label: String, val album: StubAlbum, val tra
 
 private fun playlistIdFrom(path: String): String = checkNotNull(PLAYLIST_ITEMS_PATH.matchEntire(path)) {
     "Not a playlist items path: $path"
+}.groupValues[1]
+
+private fun playlistPathId(path: String): String = checkNotNull(PLAYLIST_PATH.matchEntire(path)) {
+    "Not a playlist path: $path"
 }.groupValues[1]
 
 private fun page(items: List<JsonObject>, limit: Int, offset: Int): JsonObject = mapOf(

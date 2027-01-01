@@ -1,6 +1,7 @@
 package com.rafaelfo.labelfollower.api
 
 import com.rafaelfo.labelfollower.usecases.error.ConflictException
+import com.rafaelfo.labelfollower.usecases.error.InsufficientScopeException
 import com.rafaelfo.labelfollower.usecases.error.InvalidArgumentException
 import com.rafaelfo.labelfollower.usecases.error.PartialFailureException
 import com.rafaelfo.labelfollower.usecases.error.PermissionDeniedException
@@ -21,6 +22,7 @@ class ErrorTaxonomyTest : DescribeSpec({
                 InvalidArgumentException(),
                 UnauthenticatedException(),
                 PermissionDeniedException(),
+                InsufficientScopeException(),
                 ConflictException(),
                 UpstreamErrorException(),
                 UpstreamInvalidPayloadException(),
@@ -52,6 +54,12 @@ class ErrorTaxonomyTest : DescribeSpec({
                     detail = "Permission to perform this action was denied.",
                     code = "permission_denied",
                 ) to "permission_denied",
+                ProblemDescriptor(
+                    status = 403,
+                    title = "Insufficient Scope",
+                    detail = "The Spotify authorization is missing the required playlist read scopes.",
+                    code = "insufficient_scope",
+                ) to "insufficient_scope",
                 ProblemDescriptor(
                     status = 409,
                     title = "Conflict",
@@ -98,6 +106,11 @@ class ErrorTaxonomyTest : DescribeSpec({
             }
 
             actual shouldBe expected.mapValues { (status, code) -> status to code }
+        }
+
+        it("names the offending field on an invalid-argument failure") {
+            ErrorTaxonomy.describe(InvalidArgumentException(field = "sourcePlaylistId")).detail shouldBe
+                "The request contains an invalid argument. Invalid field: sourcePlaylistId."
         }
 
         it("uses a stable English detail and the HTTP reason phrase as title") {

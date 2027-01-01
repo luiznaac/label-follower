@@ -2,7 +2,12 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { transitionCandidate } from "../lib/candidates.ts";
 import { isValidIsrc, normalizeIsrc } from "../lib/isrc.ts";
 import { api } from "./client.ts";
-import type { CandidateStatus, ConfirmCandidateRequest, LabelCandidate } from "./types.ts";
+import type {
+  CandidateStatus,
+  ConfirmCandidateRequest,
+  LabelCandidate,
+  SoundeoConfigRequest,
+} from "./types.ts";
 
 export const keys = {
   track: (isrc: string) => ["track", isrc] as const,
@@ -10,6 +15,8 @@ export const keys = {
   spotifyStatus: ["auth", "spotify", "status"] as const,
   candidates: (status: CandidateStatus = "pending") => ["label", "candidates", status] as const,
   candidatesAll: ["label", "candidates"] as const,
+  soundeoConfig: ["soundeo", "config"] as const,
+  soundeoPlaylist: (playlistId: string) => ["soundeo", "playlist", playlistId] as const,
 };
 
 export function useTrack(rawIsrc: string) {
@@ -108,6 +115,33 @@ export function useRejectCandidate() {
     onSuccess: (_data, candidateId) => {
       markDecided(qc, candidateId, "rejected");
       return qc.invalidateQueries({ queryKey: keys.candidatesAll });
+    },
+  });
+}
+
+export function useSoundeoConfig() {
+  return useQuery({
+    queryKey: keys.soundeoConfig,
+    queryFn: () => api.getSoundeoConfig(),
+  });
+}
+
+export function useLookupSoundeoPlaylist(playlistId: string | null) {
+  return useQuery({
+    queryKey: keys.soundeoPlaylist(playlistId ?? ""),
+    queryFn: () => api.lookupSoundeoPlaylist(playlistId ?? ""),
+    enabled: playlistId !== null,
+    retry: false,
+  });
+}
+
+export function useSaveSoundeoConfig() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: SoundeoConfigRequest) => api.saveSoundeoConfig(body),
+    onSuccess: (data) => {
+      qc.setQueryData(keys.soundeoConfig, data);
+      return qc.invalidateQueries({ queryKey: keys.soundeoConfig });
     },
   });
 }

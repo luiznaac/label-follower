@@ -5,6 +5,7 @@ import com.rafaelfo.labelfollower.usecases.ConsolidateOutcomeError
 import com.rafaelfo.labelfollower.usecases.ConsolidateStage
 import com.rafaelfo.labelfollower.usecases.ConsolidateStatus
 import com.rafaelfo.labelfollower.usecases.error.ConflictException
+import com.rafaelfo.labelfollower.usecases.error.InsufficientScopeException
 import com.rafaelfo.labelfollower.usecases.error.InvalidArgumentException
 import com.rafaelfo.labelfollower.usecases.error.PartialFailureException
 import com.rafaelfo.labelfollower.usecases.error.PermissionDeniedException
@@ -45,6 +46,7 @@ class ProblemDetailsAdviceTest : DescribeSpec({
                 Triple("invalid_argument", 400, "Invalid Argument"),
                 Triple("unauthenticated", 401, "Unauthenticated"),
                 Triple("permission_denied", 403, "Permission Denied"),
+                Triple("insufficient_scope", 403, "Insufficient Scope"),
                 Triple("conflict", 409, "Conflict"),
                 Triple("upstream_error", 502, "Upstream Error"),
                 Triple("upstream_invalid_payload", 502, "Upstream Invalid Payload"),
@@ -206,6 +208,7 @@ private class AdviceTestController {
         "invalid_argument" -> InvalidArgumentException()
         "unauthenticated" -> UnauthenticatedException()
         "permission_denied" -> PermissionDeniedException()
+        "insufficient_scope" -> InsufficientScopeException()
         "conflict" -> ConflictException()
         "upstream_error" -> UpstreamErrorException()
         "upstream_invalid_payload" -> UpstreamInvalidPayloadException()

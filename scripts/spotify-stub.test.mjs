@@ -5,6 +5,7 @@ import {
   createStub,
   DEFAULT_CLIENT_ID,
   DEFAULT_CLIENT_SECRET,
+  DEFAULT_PLAYLISTS,
   parseFixtures,
 } from "./spotify-stub.mjs";
 
@@ -199,6 +200,44 @@ test("me returns the fixture user id", () => {
   const response = call(stub, "GET", "/v1/me", { headers: BEARER });
   assert.equal(response.status, 200);
   assert.deepEqual(response.json, { id: "dev-user" });
+});
+
+test("the authorization_code grant carries the playlist read scopes", () => {
+  const stub = createStub();
+  const exchanged = token(stub, {
+    grant_type: "authorization_code",
+    code: "dev-authorization-code",
+    redirect_uri: "http://127.0.0.1:8121/callback",
+  });
+
+  assert.equal(exchanged.status, 200);
+  assert.ok(exchanged.json.scope.split(" ").includes("playlist-read-private"));
+  assert.ok(exchanged.json.scope.split(" ").includes("playlist-read-collaborative"));
+});
+
+test("playlist metadata resolves the fixture playlists and built playlists, 404 otherwise", () => {
+  const stub = createStub();
+  const fixture = DEFAULT_PLAYLISTS[0];
+
+  const resolved = call(stub, "GET", `/v1/playlists/${fixture.id}`, { headers: BEARER });
+  assert.equal(resolved.status, 200);
+  assert.deepEqual(resolved.json, {
+    id: fixture.id,
+    name: fixture.name,
+    tracks: { total: fixture.trackCount },
+  });
+
+  const created = call(stub, "POST", "/v1/me/playlists", {
+    headers: JSON_HEADERS,
+    body: JSON.stringify({ name: "built playlist" }),
+  });
+  const built = call(stub, "GET", `/v1/playlists/${created.json.id}`, { headers: BEARER });
+  assert.equal(built.status, 200);
+  assert.equal(built.json.name, "built playlist");
+  assert.equal(built.json.tracks.total, 0);
+
+  const missing = call(stub, "GET", "/v1/playlists/missing-playlist", { headers: BEARER });
+  assert.equal(missing.status, 404);
 });
 
 test("playlist creation and track appending are recorded for evidence", () => {

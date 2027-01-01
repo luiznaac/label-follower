@@ -281,6 +281,29 @@ class SpotifyUserAuthTest : StringSpec({
         store.account?.refreshToken shouldBe "refresh-1"
     }
 
+    "reports playlist read scopes present on the stored grant" {
+        store.account = StoredSpotifyAccount(
+            spotifyUserId = "spotify-user-1",
+            refreshToken = "refresh-1",
+            scopes = "playlist-modify-public playlist-read-private playlist-read-collaborative",
+        )
+
+        auth.hasPlaylistReadScopes() shouldBe true
+    }
+
+    "reports playlist read scopes missing when either read scope is absent or no account is stored" {
+        store.account = StoredSpotifyAccount(
+            spotifyUserId = "spotify-user-1",
+            refreshToken = "refresh-1",
+            scopes = "playlist-modify-public playlist-read-private",
+        )
+
+        auth.hasPlaylistReadScopes() shouldBe false
+
+        store.account = null
+        auth.hasPlaylistReadScopes() shouldBe false
+    }
+
     "a second data-call 401 surfaces unauthenticated without another refresh" {
         every { spotifyHttpClient.post(any(), any(), any(), any(), any()) } returns
             jsonResponse(tokenJson("access-old", refreshToken = "refresh-1"))

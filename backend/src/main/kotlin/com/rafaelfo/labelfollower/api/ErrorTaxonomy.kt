@@ -3,6 +3,7 @@ package com.rafaelfo.labelfollower.api
 import com.rafaelfo.labelfollower.usecases.error.ConflictException
 import com.rafaelfo.labelfollower.usecases.error.DomainException
 import com.rafaelfo.labelfollower.usecases.error.ErrorDetails
+import com.rafaelfo.labelfollower.usecases.error.InsufficientScopeException
 import com.rafaelfo.labelfollower.usecases.error.InvalidArgumentException
 import com.rafaelfo.labelfollower.usecases.error.PartialFailureException
 import com.rafaelfo.labelfollower.usecases.error.PermissionDeniedException
@@ -36,7 +37,7 @@ object ErrorTaxonomy {
         is InvalidArgumentException -> ProblemDescriptor(
             status = HttpStatus.BAD_REQUEST.value(),
             title = "Invalid Argument",
-            detail = ErrorDetails.detailFor(TelemetryAttributes.INVALID_ARGUMENT),
+            detail = invalidArgumentDetail(exception),
             code = exception.code,
         )
         is UnauthenticatedException -> ProblemDescriptor(
@@ -49,6 +50,12 @@ object ErrorTaxonomy {
             status = HttpStatus.FORBIDDEN.value(),
             title = "Permission Denied",
             detail = ErrorDetails.detailFor(TelemetryAttributes.PERMISSION_DENIED),
+            code = exception.code,
+        )
+        is InsufficientScopeException -> ProblemDescriptor(
+            status = HttpStatus.FORBIDDEN.value(),
+            title = "Insufficient Scope",
+            detail = ErrorDetails.detailFor(TelemetryAttributes.INSUFFICIENT_SCOPE),
             code = exception.code,
         )
         is ConflictException -> ProblemDescriptor(
@@ -76,6 +83,10 @@ object ErrorTaxonomy {
             code = exception.code,
         )
     }
+
+    private fun invalidArgumentDetail(exception: InvalidArgumentException): String =
+        exception.field?.let { "${ErrorDetails.detailFor(TelemetryAttributes.INVALID_ARGUMENT)} Invalid field: $it." }
+            ?: ErrorDetails.detailFor(TelemetryAttributes.INVALID_ARGUMENT)
 
     fun forStatus(status: Int): ProblemDescriptor {
         val code = TelemetryAttributes.errorCodeFor(status)

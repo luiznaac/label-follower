@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { buildAuthorizeUrl, spotifyAuthorizeUrl, spotifyRedirectUri } from "./spotifyAuth.ts";
+import {
+  buildAuthorizeUrl,
+  SCOPES,
+  spotifyAuthorizeUrl,
+  spotifyRedirectUri,
+} from "./spotifyAuth.ts";
 
 describe("buildAuthorizeUrl", () => {
   it("targets the supplied authorize endpoint with the authorization-code request", () => {
@@ -28,6 +33,20 @@ describe("buildAuthorizeUrl", () => {
     });
 
     expect(built).toContain("redirect_uri=http%3A%2F%2F127.0.0.1%3A8121%2Fcallback");
+  });
+});
+
+describe("SCOPES", () => {
+  it("requests the playlist read scopes alongside the existing modify scopes", () => {
+    const scopes = SCOPES.split(/\s+/);
+    expect(scopes).toEqual(
+      expect.arrayContaining([
+        "playlist-modify-public",
+        "playlist-modify-private",
+        "playlist-read-private",
+        "playlist-read-collaborative",
+      ]),
+    );
   });
 });
 

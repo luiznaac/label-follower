@@ -32,6 +32,16 @@ class SpotifyUserAuth(
 
     override fun isConnected(): Boolean = accountStore.find() != null
 
+    override fun hasPlaylistReadScopes(): Boolean {
+        val granted = accountStore.find()
+            ?.scopes
+            ?.split(WHITESPACE)
+            ?.filter(String::isNotBlank)
+            ?.toSet()
+            ?: return false
+        return PLAYLIST_READ_SCOPES.all { it in granted }
+    }
+
     fun getSpotifyUserId(): String =
         accountStore.find()?.spotifyUserId ?: noAccountConnected()
 
@@ -130,6 +140,14 @@ class SpotifyUserAuth(
     }
 
     private fun noAccountConnected(): Nothing = throw UnauthenticatedException()
+
+    companion object {
+        private val WHITESPACE = Regex("\\s+")
+        private val PLAYLIST_READ_SCOPES = setOf(
+            "playlist-read-private",
+            "playlist-read-collaborative",
+        )
+    }
 }
 
 private data class SpotifyTokenResponse(

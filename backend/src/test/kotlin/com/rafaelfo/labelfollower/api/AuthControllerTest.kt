@@ -16,14 +16,23 @@ import tools.jackson.module.kotlin.KotlinModule
 
 class AuthControllerTest : StringSpec({
 
-    "reports the connected status through the generic auth port" {
-        val gateway = FakeAuthGateway(connected = true)
+    "reports the connected status and read-scope availability through the generic auth port" {
+        val gateway = FakeAuthGateway(connected = true, hasPlaylistReadScopes = true)
         val mockMvc = mockMvc(gateway)
 
         mockMvc.perform(get("/auth/spotify/status"))
             .andExpect(status().isOk)
             .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
-            .andExpect(content().json("""{"connected":true}"""))
+            .andExpect(content().json("""{"connected":true,"hasPlaylistReadScopes":true}"""))
+    }
+
+    "reports connected without the playlist read scopes when the grant lacks them" {
+        val gateway = FakeAuthGateway(connected = true, hasPlaylistReadScopes = false)
+        val mockMvc = mockMvc(gateway)
+
+        mockMvc.perform(get("/auth/spotify/status"))
+            .andExpect(status().isOk)
+            .andExpect(content().json("""{"connected":true,"hasPlaylistReadScopes":false}"""))
     }
 
     "reports disconnected status through the generic auth port" {
@@ -32,7 +41,7 @@ class AuthControllerTest : StringSpec({
 
         mockMvc.perform(get("/auth/spotify/status"))
             .andExpect(status().isOk)
-            .andExpect(content().json("""{"connected":false}"""))
+            .andExpect(content().json("""{"connected":false,"hasPlaylistReadScopes":false}"""))
     }
 
     "exchanges the authorization code through the generic auth port" {
@@ -60,12 +69,17 @@ class AuthControllerTest : StringSpec({
     }
 })
 
-private class FakeAuthGateway(connected: Boolean) : AuthGateway {
+private class FakeAuthGateway(
+    connected: Boolean,
+    private val hasPlaylistReadScopes: Boolean = connected,
+) : AuthGateway {
     var connected: Boolean = connected
     val connectCalls = mutableListOf<Pair<String, String>>()
     var disconnectCalls: Int = 0
 
     override fun isConnected(): Boolean = connected
+
+    override fun hasPlaylistReadScopes(): Boolean = connected && hasPlaylistReadScopes
 
     override fun connect(code: String, redirectUri: String) {
         connectCalls += code to redirectUri

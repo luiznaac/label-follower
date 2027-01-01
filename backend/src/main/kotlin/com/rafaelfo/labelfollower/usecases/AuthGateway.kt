@@ -9,6 +9,8 @@ interface AuthGateway {
 
     fun isConnected(): Boolean
 
+    fun hasPlaylistReadScopes(): Boolean
+
     fun connect(code: String, redirectUri: String)
 
     fun disconnect()

@@ -19,5 +19,6 @@ val allTables: Array<Table> = arrayOf(
     LabelTrackTable,
     PlaylistRunTable,
     PlaylistRunTrackTable,
+    SoundeoConfigTable,
     SpotifyAccountTable,
 )

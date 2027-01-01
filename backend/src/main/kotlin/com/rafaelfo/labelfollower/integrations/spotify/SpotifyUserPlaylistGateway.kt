@@ -2,8 +2,12 @@ package com.rafaelfo.labelfollower.integrations.spotify
 
 import com.rafaelfo.labelfollower.integrations.httputils.parsedBody
 import com.rafaelfo.labelfollower.models.Label
+import com.rafaelfo.labelfollower.models.PlaylistRef
 import com.rafaelfo.labelfollower.models.Track
 import com.rafaelfo.labelfollower.usecases.UserInfoGateway
+import com.rafaelfo.labelfollower.usecases.error.PermissionDeniedException
+import com.rafaelfo.labelfollower.usecases.error.ResourceNotFoundException
+import com.rafaelfo.labelfollower.usecases.error.UpstreamInvalidPayloadException
 import org.springframework.stereotype.Component
 import java.time.Clock
 
@@ -46,6 +50,28 @@ class SpotifyUserPlaylistGateway(
             .mapNotNull { (it?.track ?: it?.item)?.id?.takeIf(String::isNotBlank) }
             .toSet()
 
+    override fun findPlaylist(playlistId: String): PlaylistRef {
+        val response = try {
+            spotifyUserAuth.withFreshAccessToken { userToken ->
+                spotifyHttpClient.get(
+                    url = spotifyConfig.apiUri,
+                    path = "v1/playlists/$playlistId",
+                    headers = authHeaders(userToken),
+                    notFoundIsResourceNotFound = true,
+                )
+            }.parsedBody<SpotifyPlaylistResponse>()
+        } catch (expected: PermissionDeniedException) {
+            throw ResourceNotFoundException(expected)
+        }
+        val trackCount = response.tracks?.total
+            ?: throw UpstreamInvalidPayloadException()
+        return PlaylistRef(
+            id = response.id.requiredPayloadField(),
+            name = response.name.requiredPayloadField(),
+            trackCount = trackCount.requiredPayloadField(),
+        )
+    }
+
     private fun readPlaylistItems(
         playlistId: String,
         offset: Int = 0,
@@ -87,6 +113,14 @@ class SpotifyUserPlaylistGateway(
 }
 
 private data class SpotifyCreatePlaylistResponse(val id: String? = null)
+
+private data class SpotifyPlaylistResponse(
+    val id: String? = null,
+    val name: String? = null,
+    val tracks: SpotifyPlaylistTracks? = null,
+)
+
+private data class SpotifyPlaylistTracks(val total: Int? = null)
 
 private data class SpotifyPlaylistItemsResponse(
     val items: List<SpotifyPlaylistItem?>? = null,

@@ -11,6 +11,8 @@ object ErrorDetails {
         TelemetryAttributes.INVALID_ARGUMENT -> "The request contains an invalid argument."
         TelemetryAttributes.UNAUTHENTICATED -> "Authentication is required."
         TelemetryAttributes.PERMISSION_DENIED -> "Permission to perform this action was denied."
+        TelemetryAttributes.INSUFFICIENT_SCOPE ->
+            "The Spotify authorization is missing the required playlist read scopes."
         TelemetryAttributes.CONFLICT -> "The request conflicts with the current state of the resource."
         TelemetryAttributes.UPSTREAM_ERROR -> "The upstream service failed to respond."
         TelemetryAttributes.UPSTREAM_INVALID_PAYLOAD -> "The upstream service returned an invalid payload."

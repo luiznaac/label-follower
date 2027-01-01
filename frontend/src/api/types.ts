@@ -103,6 +103,7 @@ export type RejectCandidateResponse = undefined;
 /** GET /auth/spotify/status */
 export interface SpotifyStatusResponse {
   connected: boolean;
+  hasPlaylistReadScopes: boolean;
 }
 
 /** POST /auth/spotify/exchange */
@@ -131,6 +132,31 @@ export type HealthResponse = HealthCheckResponse[];
 /** GET /health/internal — the cheap liveness probe the image HEALTHCHECK calls. */
 export interface HealthInternalResponse {
   is_healthy: boolean;
+}
+
+export interface SoundeoPlaylistRef {
+  id: string;
+  name: string | null;
+  trackCount: number | null;
+}
+
+export interface SoundeoConfigResponse {
+  configured: boolean;
+  source: SoundeoPlaylistRef | null;
+  inSoundeo: SoundeoPlaylistRef | null;
+  notInSoundeo: SoundeoPlaylistRef | null;
+}
+
+export interface SoundeoPlaylistLookupResponse {
+  id: string;
+  name: string;
+  trackCount: number;
+}
+
+export interface SoundeoConfigRequest {
+  sourcePlaylistId: string;
+  inSoundeoPlaylistId: string;
+  notInSoundeoPlaylistId: string;
 }
 
 // `Label` (backend models/Label.kt) is never serialized by any endpoint, so it is
