@@ -284,7 +284,7 @@ function SoundeoButton({ url }: { url: string }) {
   );
 }
 
-export function VariantB() {
+export function VariantB({ config }: { config?: ReactNode } = {}) {
   const { phase, run } = useSimulatedRun();
   const inSoundeo = TRACKS.filter((t) => t.outcome === "in");
   const notInSoundeo = TRACKS.filter((t) => t.outcome === "not_in");
@@ -309,14 +309,16 @@ export function VariantB() {
         </button>
       </header>
 
-      <details className="rounded-lg border border-surface-800 bg-surface-850 px-4 py-3 text-sm">
-        <summary className="cursor-pointer text-neutral-300">Playlists configuradas</summary>
-        <div className="mt-3 grid gap-3 md:grid-cols-3">
-          <IdField label="Origem (pick)" value={CONFIG.source} />
-          <IdField label="Destino: no Soundeo" value={CONFIG.inSoundeo} />
-          <IdField label="Destino: fora do Soundeo" value={CONFIG.notInSoundeo} />
-        </div>
-      </details>
+      {config ?? (
+        <details className="rounded-lg border border-surface-800 bg-surface-850 px-4 py-3 text-sm">
+          <summary className="cursor-pointer text-neutral-300">Playlists configuradas</summary>
+          <div className="mt-3 grid gap-3 md:grid-cols-3">
+            <IdField label="Origem (pick)" value={CONFIG.source} />
+            <IdField label="Destino: no Soundeo" value={CONFIG.inSoundeo} />
+            <IdField label="Destino: fora do Soundeo" value={CONFIG.notInSoundeo} />
+          </div>
+        </details>
+      )}
 
       {unresolved.length > 0 && (
         <section className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-4">
