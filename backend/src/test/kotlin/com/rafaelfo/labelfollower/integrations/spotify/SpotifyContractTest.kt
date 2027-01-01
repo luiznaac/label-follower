@@ -416,8 +416,12 @@ private class ContractHarness : AutoCloseable {
     val playlistGateway = SpotifyUserPlaylistGateway(config, spotifyUserAuth, spotifyHttpClient, clock)
 
     init {
-        every { spotifyAuth.getToken() } returns "app-token"
-        every { spotifyUserAuth.getFreshAccessToken() } returns "user-token"
+        every { spotifyAuth.withToken<Any?>(any()) } answers {
+            firstArg<Function1<String, Any?>>().invoke("app-token")
+        }
+        every { spotifyUserAuth.withFreshAccessToken<Any?>(any()) } answers {
+            firstArg<Function1<String, Any?>>().invoke("user-token")
+        }
     }
 
     fun enqueueJson(body: String) {
