@@ -7,3 +7,6 @@ data class SpotifyArtist(
 
 internal fun Iterable<SpotifyArtist?>?.artistIds(): Set<String> =
     (this ?: emptyList()).mapNotNull { it?.id }.filter { it.isNotBlank() }.toSet()
+
+internal fun Iterable<SpotifyArtist?>?.artistNames(): List<String> =
+    (this ?: emptyList()).mapNotNull { it?.name }.filter { it.isNotBlank() }.distinct()

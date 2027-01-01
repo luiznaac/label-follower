@@ -1,6 +1,9 @@
 package com.rafaelfo.labelfollower.usecases
 
+import com.rafaelfo.labelfollower.models.CandidateEvidence
+import com.rafaelfo.labelfollower.models.CandidateStatus
 import com.rafaelfo.labelfollower.models.Label
+import com.rafaelfo.labelfollower.models.LabelCandidate
 import com.rafaelfo.labelfollower.models.Track
 
 interface OurInfoGateway {
@@ -18,4 +21,12 @@ interface OurInfoGateway {
     fun getLabelBy(labelName: String): Label?
 
     fun getLabels(): Set<Label>
+
+    fun recordCandidate(label: Label, evidence: CandidateEvidence): LabelCandidate
+
+    fun getCandidates(status: CandidateStatus? = null): List<LabelCandidate>
+
+    fun getCandidate(candidateId: Int): LabelCandidate?
+
+    fun decideCandidate(candidateId: Int, status: CandidateStatus): LabelCandidate
 }

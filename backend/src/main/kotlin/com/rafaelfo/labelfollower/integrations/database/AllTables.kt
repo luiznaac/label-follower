@@ -11,6 +11,8 @@ val allTables: Array<Table> = arrayOf(
     LabelOwnerTable,
     LabelArtistTable,
     LabelCopyrightTable,
+    LabelCandidateTable,
+    LabelCandidateOwnerTable,
     TrackTable,
     LabelTrackTable,
     PlaylistRunTable,

@@ -45,10 +45,13 @@ data class SpotifyAlbum(
         requireTrackItems()
     }
 
-    private fun artistIds(): Set<String> =
+    fun artistIds(): Set<String> =
         artists.artistIds() + tracks?.items.orEmpty().filterNotNull().flatMap { it.artistIds() }.toSet()
 
-    private fun ownerKeys(): Set<String> =
+    fun artistNames(): List<String> =
+        (artists.artistNames() + tracks?.items.orEmpty().filterNotNull().flatMap { it.artistNames() }).distinct()
+
+    fun ownerKeys(): Set<String> =
         copyrights.orEmpty()
             .filter { it?.type.equals("P", ignoreCase = true) }
             .mapNotNull { it?.text }
