@@ -1,22 +1,29 @@
 package com.rafaelfo.labelfollower.integrations.spotify.models
 
+import com.rafaelfo.labelfollower.integrations.spotify.requiredPayloadField
 import com.rafaelfo.labelfollower.models.Track
+import com.rafaelfo.labelfollower.usecases.error.UpstreamInvalidPayloadException
 
 data class SpotifyTrack(
-    val id: String,
-    val name: String,
-    val artists: Set<SpotifyArtist>,
-    val album: SpotifyAlbum?,
-    val external_ids: SpotifyExternalIds?,
+    val id: String? = null,
+    val name: String? = null,
+    val artists: Set<SpotifyArtist?>? = emptySet(),
+    val album: SpotifyAlbum? = null,
+    val external_ids: SpotifyExternalIds? = null,
 ) {
 
     fun toTrack() = Track(
-        name = name,
-        isrc = external_ids!!.isrc,
-        spotifyId = id,
+        name = name.requiredPayloadField(),
+        isrc = external_ids?.isrc.requiredPayloadField(),
+        spotifyId = id.requiredPayloadField(),
     )
+
+    fun requireId(): String = id.requiredPayloadField()
+
+    fun requireAlbumId(): String =
+        album?.requireId() ?: throw UpstreamInvalidPayloadException()
 }
 
 data class SpotifyExternalIds(
-    val isrc: String,
+    val isrc: String? = null,
 )

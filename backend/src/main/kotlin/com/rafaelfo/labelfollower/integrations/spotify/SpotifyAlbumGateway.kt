@@ -16,17 +16,15 @@ class SpotifyAlbumGateway(
         return spotifyAuth.withToken { token ->
             spotifyHttpClient.get(
                 url = spotifyConfig.apiUri,
-                path = "v1/albums/${track.album!!.id}",
+                path = "v1/albums/${track.requireAlbumId()}",
                 headers = mapOf("Authorization" to "Bearer $token"),
             )
-        }.parsedBody()
+        }.parsedBody<SpotifyAlbum>().requireIdReleaseDateAndTracks()
     }
 
-    fun findAlbumsById(albumIds: Set<String>): Set<SpotifyAlbum> {
-        return albumIds.chunked(MAX_IDS_PER_REQUEST)
-            .flatMap { fetchAlbumsById(it.toSet()) }
-            .toSet()
-    }
+    fun findAlbumsById(albumIds: Set<String>): Set<SpotifyAlbum> = albumIds.chunked(ALBUM_IDS_MAX)
+        .flatMap { fetchAlbumsById(it.toSet()) }
+        .toSet()
 
     private fun fetchAlbumsById(albumIds: Set<String>): Set<SpotifyAlbum> {
         return spotifyAuth.withToken { token ->
@@ -36,14 +34,14 @@ class SpotifyAlbumGateway(
                 headers = mapOf("Authorization" to "Bearer $token"),
                 queryParameters = mapOf("ids" to albumIds.joinToString(separator = ","))
             )
-        }.parsedBody<AlbumsResponse>().albums.toSet()
-    }
-
-    companion object {
-        private const val MAX_IDS_PER_REQUEST = 20
+        }.parsedBody<AlbumsResponse>()
+            .albums
+            .nonNullElements()
+            .map { it.requireIdReleaseDateAndTracks() }
+            .toSet()
     }
 }
 
 private data class AlbumsResponse(
-    val albums: List<SpotifyAlbum>,
+    val albums: List<SpotifyAlbum?>? = null,
 )

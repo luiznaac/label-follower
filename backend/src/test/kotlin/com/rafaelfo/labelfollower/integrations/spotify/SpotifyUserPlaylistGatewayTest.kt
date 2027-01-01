@@ -10,6 +10,9 @@ import io.mockk.slot
 import io.mockk.verify
 import okhttp3.Response
 import okhttp3.ResponseBody
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneOffset
 
 class SpotifyUserPlaylistGatewayTest : StringSpec({
 
@@ -21,10 +24,10 @@ class SpotifyUserPlaylistGatewayTest : StringSpec({
     )
     val spotifyUserAuth = mockk<SpotifyUserAuth>()
     val spotifyHttpClient = mockk<SpotifyHttpClient>()
-    val gateway = SpotifyUserPlaylistGateway(spotifyConfig, spotifyUserAuth, spotifyHttpClient)
+    val clock = Clock.fixed(Instant.parse("2027-01-01T12:00:00Z"), ZoneOffset.UTC)
+    val gateway = SpotifyUserPlaylistGateway(spotifyConfig, spotifyUserAuth, spotifyHttpClient, clock)
 
     "resolves the Spotify account and token inside the integration layer" {
-        every { spotifyUserAuth.getSpotifyUserId() } returns "spotify-user-1"
         every { spotifyUserAuth.withFreshAccessToken<Any?>(any()) } answers {
             firstArg<Function1<String, Any?>>().invoke("user-token")
         }
@@ -38,9 +41,9 @@ class SpotifyUserPlaylistGatewayTest : StringSpec({
 
         verify {
             spotifyHttpClient.post(
-                url = "http://api.example/v1/users/spotify-user-1/playlists",
+                url = "http://api.example/v1/me/playlists",
                 formBody = emptyMap(),
-                body = any(),
+                body = mapOf("name" to "2027-01-01T12:00:00Z-Monstercat"),
                 headers = mapOf("Authorization" to "Bearer user-token"),
                 tokenRequest = false,
             )
@@ -48,7 +51,7 @@ class SpotifyUserPlaylistGatewayTest : StringSpec({
         val uris = slot<Map<String, Any?>>()
         verify {
             spotifyHttpClient.post(
-                url = "http://api.example/v1/playlists/playlist-1/tracks",
+                url = "http://api.example/v1/playlists/playlist-1/items",
                 formBody = emptyMap(),
                 body = capture(uris),
                 headers = mapOf("Authorization" to "Bearer user-token"),

@@ -27,18 +27,16 @@ class SpotifyGateway(
 
     override fun findTrackBy(isrc: String): Track? = spotifyTrackGateway.findTrackBy(isrc)?.toTrack()
 
-    override fun getTracksFrom(label: Label): Set<Track> {
-        return spotifyLabelGateway.findAlbumsBy(label)
-            .run { this.map { it.id }.toSet() }
-            .run { spotifyAlbumGateway.findAlbumsById(this) }
-            .filter { label.matches(it.toLabel()) }
-            .filter { bestAfter.isAfter(it.release_date) }
-            .flatMap { it.tracks!!.items }
-            .run { this.map { it.id }.toSet() }
-            .run { spotifyTrackGateway.findTracksById(this) }
-            .map { it.toTrack() }
-            .toSet()
-    }
+    override fun getTracksFrom(label: Label): Set<Track> = spotifyLabelGateway.findAlbumsBy(label)
+        .run { this.map { it.requireId() }.toSet() }
+        .run { spotifyAlbumGateway.findAlbumsById(this) }
+        .filter { label.matches(it.toLabel()) }
+        .filter { bestAfter.isAfter(it.requireReleaseDate()) }
+        .flatMap { it.requireTrackItems() }
+        .run { this.map { it.requireId() }.toSet() }
+        .run { spotifyTrackGateway.findTracksById(this) }
+        .map { it.toTrack() }
+        .toSet()
 
     companion object {
         private val bestAfter = "2021-11-01".parseUTC()
