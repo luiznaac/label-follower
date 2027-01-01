@@ -1,3 +1,4 @@
+import { parseProblem } from "../lib/problem.ts";
 import type {
   ConsolidateResponse,
   DisconnectSpotifyResponse,
@@ -13,6 +14,7 @@ const BASE = (import.meta.env.VITE_API_BASE ?? "/api").replace(/\/$/, "");
 export class ApiError extends Error {
   constructor(
     readonly status: number,
+    readonly code: string | null,
     message: string,
   ) {
     super(message);
@@ -27,15 +29,14 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   });
 
   if (!res.ok) {
-    let detail = res.statusText;
+    let body: unknown;
     try {
-      const body = await res.json();
-      // Spring's default error body: { timestamp, status, error, message, path }
-      detail = body.message ?? body.error ?? detail;
+      body = await res.json();
     } catch {
-      /* non-JSON / empty body */
+      body = undefined;
     }
-    throw new ApiError(res.status, detail);
+    const problem = parseProblem(res.statusText, body);
+    throw new ApiError(res.status, problem.code, problem.message);
   }
 
   // /consolidate returns 200 with no body; several endpoints could 204. Guard .json().

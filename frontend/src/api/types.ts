@@ -11,6 +11,21 @@ export interface Track {
   spotifyId: string;
 }
 
+/**
+ * RFC 9457 ProblemDetail — the body every backend failure returns, rendered by the one exception
+ * advice with the bounded `code` extension. `outcomes` is reserved for the consolidation
+ * partial-failure contract.
+ */
+export interface ProblemDetail {
+  type: string;
+  title: string;
+  status: number;
+  detail: string;
+  instance: string;
+  code: string;
+  outcomes?: unknown[];
+}
+
 // --- one alias per endpoint -------------------------------------------------
 
 /** GET /track/{isrc} */
