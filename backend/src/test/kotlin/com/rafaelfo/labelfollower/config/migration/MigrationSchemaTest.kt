@@ -1,5 +1,8 @@
 package com.rafaelfo.labelfollower.config.migration
 
+import com.rafaelfo.labelfollower.config.mysqlJdbcUrl
+import com.rafaelfo.labelfollower.integration.TestMySql
+import com.rafaelfo.labelfollower.integration.mappedPort
 import com.rafaelfo.labelfollower.integrations.database.allTables
 import io.kotest.core.annotation.Tags
 import io.kotest.core.spec.style.StringSpec
@@ -8,50 +11,31 @@ import org.jetbrains.exposed.v1.core.ExperimentalDatabaseMigrationApi
 import org.jetbrains.exposed.v1.jdbc.Database
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import org.jetbrains.exposed.v1.migration.jdbc.MigrationUtils
-import org.testcontainers.containers.MySQLContainer
 
 // The guard that keeps db/migration/ and the Exposed tables from drifting apart — the failure
-// mode that made `mysql/init.sql` unmaintainable. Migrates a throwaway MySQL from scratch, then
-// asks Exposed what would still have to change for the database to match `allTables`. Anything
-// non-empty means someone edited a *Table without writing the migration, or vice versa.
+// mode that made `mysql/init.sql` unmaintainable. MySqlContainerExtension.beforeProject() already
+// migrated this database to head before any spec runs; this asks Exposed what would still have
+// to change for it to match `allTables`. Anything non-empty means someone edited a *Table without
+// writing the migration, or vice versa. The mapped port is the one this run's container exposes.
 //
-// Needs a Docker daemon. This is the only test in the repo that does, so it carries the
-// `integration` tag: `./gradlew unitTest` excludes it and never touches Docker, while
-// `./gradlew test` runs it after `dockerPreflight` has confirmed the daemon is reachable.
+// Needs a Docker daemon: `./gradlew unitTest` excludes it and never touches Docker, while the
+// Docker-backed lanes run it after `dockerPreflight` has confirmed the daemon is reachable.
 //
 // Kotest filters on its own `@Tags`; it ignores the JUnit `@Tag` and the platform `excludeTags`
-// filter, so `unitTest` excludes this spec through Kotest's tag expression (`kotest.tags`).
+// filter, so the exclusion rides on Kotest's tag expression (`kotest.tags`).
 @Tags("integration")
 @OptIn(ExperimentalDatabaseMigrationApi::class)
 class MigrationSchemaTest : StringSpec({
 
     "migrations produce exactly the schema the Exposed tables declare" {
-        val mysql = MySQLContainer("mysql:9.4.0")
-            .withDatabaseName("labelfollower")
-            // testcontainers-java bundles its own my.cnf for MySQLContainer that still sets
-            // innodb_log_file_size, removed in MySQL 8.0.30+ — without this override the
-            // container fails to initialize against mysql:9.4.0. See mysql-test-conf/my.cnf.
-            .withConfigurationOverride("mysql-test-conf")
-
-        mysql.use {
-            it.start()
-
-            migrate(
-                host = it.host,
-                port = it.getMappedPort(MySQLContainer.MYSQL_PORT).toString(),
-                user = it.username,
-                password = it.password,
-            )
-
-            val db = Database.connect(
-                url = it.jdbcUrl,
-                driver = "com.mysql.cj.jdbc.Driver",
-                user = it.username,
-                password = it.password,
-            )
-            transaction(db) {
-                MigrationUtils.statementsRequiredForDatabaseMigration(*allTables).shouldBeEmpty()
-            }
+        val db = Database.connect(
+            url = mysqlJdbcUrl(host = TestMySql.host, port = TestMySql.mappedPort.toString()),
+            driver = "com.mysql.cj.jdbc.Driver",
+            user = TestMySql.username,
+            password = TestMySql.password,
+        )
+        transaction(db) {
+            MigrationUtils.statementsRequiredForDatabaseMigration(*allTables).shouldBeEmpty()
         }
     }
 })

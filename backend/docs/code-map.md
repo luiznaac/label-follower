@@ -75,10 +75,13 @@ Module → key files → seam index for the `backend/` lane, plus the app entry 
 
 ### Build, tests and deploy
 **Purpose**: the Gradle/detekt baseline, the layering guard, and the packaging story.
-**Files**: `backend/build.gradle.kts`, `backend/settings.gradle.kts`, `backend/config/detekt/{config,format}.yml`; `backend/src/test/kotlin/com/rafaelfo/labelfollower/architecture/LayeringTest.kt`, `config/migration/MigrationSchemaTest.kt`, `usecases/{LabelIntrospectorTest,TrackFinderTest}.kt`, `usecases/health/HealthTelemetryTest.kt`, `api/HealthControllerTest.kt`, `integrations/spotify/*Test.kt`, `models/LabelTest.kt`, `integrations/httputils/RafaHttpTest.kt`; `deploy/{entrypoint.sh,nginx.conf.template,supervisord.conf}`, `docker-compose.yml`, `Dockerfile`
+**Files**: `backend/build.gradle.kts`, `backend/settings.gradle.kts`, `backend/config/detekt/{config,format}.yml`; `backend/src/test/kotlin/com/rafaelfo/labelfollower/architecture/LayeringTest.kt`, `config/migration/MigrationSchemaTest.kt`, `integration/{KotestConfig,MySqlContainerExtension,IntegrationTest,IntegrationTestSupport,HarnessContractTest}.kt`, `integrations/database/OurInfoGatewayIntegrationTest.kt`, `usecases/{LabelIntrospectorTest,TrackFinderTest}.kt`, `usecases/health/HealthTelemetryTest.kt`, `api/HealthControllerTest.kt`, `integrations/spotify/*Test.kt`, `models/LabelTest.kt`, `integrations/httputils/RafaHttpTest.kt`; `backend/src/test/resources/{application-test.properties,mysql-test-conf/my.cnf}`; `deploy/{entrypoint.sh,nginx.conf.template,supervisord.conf}`, `docker-compose.yml`, `Dockerfile`
 **Seam(s)**:
+- **Test lanes** (`build.gradle.kts`) — `unitTest` excludes `integration`-tagged specs and never loads the harness; `integrationTest` runs only those specs after `dockerPreflight` with the Docker API version probe; `test` is the full lane, depending on `integrationTest` and then running the same unit-spec half without loading the harness into that JVM.
+- **Integration harness** (`integration/MySqlContainerExtension.kt`, `KotestConfig.kt`, `IntegrationTest.kt`) — one shared Testcontainers MySQL per test JVM, migrated once, publishing `mysql.*` coordinates and an OS-probed `server.port` as system properties; `@IntegrationTest` boots the real Spring context on that free port and `getBean<T>()` resolves beans. `HarnessContractTest` pins the contract.
+- **Persistence integration spec** (`integrations/database/OurInfoGatewayIntegrationTest.kt`) — runs `OurInfoGateway` round-trip and idempotency over the shared MySQL.
 - **Layering guard** (`architecture/LayeringTest.kt`) — Konsist fails the build if `usecases/` imports `integrations/` or Spotify types, or `models/` imports framework/vendor packages; this is the compensation for not having one Gradle module per layer.
-- **Schema guard** (`config/migration/MigrationSchemaTest.kt`) — asserts Exposed's `allTables` needs no extra migration against the migrated test database.
+- **Schema guard** (`config/migration/MigrationSchemaTest.kt`) — asserts Exposed's `allTables` needs no extra migration against the harness's already-migrated database.
 - **Deploy entry** (`deploy/entrypoint.sh`) — migrate, then start the app; `nginx.conf.template` serves the built SPA and proxies `/api`. The image `HEALTHCHECK` probes nginx and `GET /health/internal` on the API port, so either process failing marks the container unhealthy.
 
 ## Entry points
@@ -88,3 +91,4 @@ Module → key files → seam index for the `backend/` lane, plus the app entry 
 - `backend/src/main/kotlin/com/rafaelfo/labelfollower/config/migration/MigrationScripts.kt` — standalone `main()`; the Exposed migration-script generator (`-Pname=…`).
 - `backend/src/main/kotlin/com/rafaelfo/labelfollower/integrations/database/AllTables.kt` — `allTables`, consumed by both the generator and `MigrationSchemaTest`.
 - `backend/src/main/resources/db/migration/V1__init.sql` — the applied schema; must match `AllTables`.
+- `backend/src/test/kotlin/com/rafaelfo/labelfollower/integration/KotestConfig.kt` — Kotest project config registering the Spring extension and shared MySQL container extension for the integration lane.

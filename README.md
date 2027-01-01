@@ -33,6 +33,8 @@ Container-internal ports stay fixed (API `8080`, web `8081`, MySQL `3306`); only
 ```bash
 npm run be:check
 npm run be:unit
+npm run be:integration
+npm run be:test
 npm run fe:typecheck
 npm run fe:lint
 npm run fe:test
@@ -42,7 +44,7 @@ node --test tools/dependabot/*.test.mjs
 node --test scripts/*.test.mjs
 ```
 
-`npm run check` is the canonical all-checks command: backend detekt and the test suite, the frontend typecheck, lint and tests, then the production build. `npm run be:check` and the full backend suite need Docker for Testcontainers; `npm run be:unit` is the Docker-free lane. `node --test tools/dependabot/*.test.mjs` covers the vendored dependency-update policy under `tools/dependabot/`; `node --test scripts/*.test.mjs` covers the in-repo Spotify stub used by offline acceptance.
+`npm run check` is the canonical all-checks command: backend detekt and the test suite, the frontend typecheck, lint and tests, then the production build. `npm run be:check`, `npm run be:integration` and `npm run be:test` need Docker for Testcontainers; `npm run be:unit` is the Docker-free lane. `node --test tools/dependabot/*.test.mjs` covers the vendored dependency-update policy under `tools/dependabot/`; `node --test scripts/*.test.mjs` covers the in-repo Spotify stub used by offline acceptance.
 
 ## How it fits
 
