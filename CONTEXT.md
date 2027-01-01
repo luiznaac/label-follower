@@ -21,7 +21,7 @@ A single recording on an **Album**, identified by its ISRC.
 _Avoid_: song, release (use **Album**)
 
 **ISRC**:
-International Standard Recording Code — the 12-character code that identifies a track across services and is the lookup key for every discovery flow.
+International Standard Recording Code — the canonical compact 12-character uppercase code that identifies a track across services and is the lookup key for every discovery flow.
 _Avoid_: id, code
 
 **Catalog**:

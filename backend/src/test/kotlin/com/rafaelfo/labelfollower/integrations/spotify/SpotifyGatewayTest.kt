@@ -218,6 +218,14 @@ class SpotifyGatewayTest : StringSpec({
         }
     }
 
+    "should return null when the spotify search finds no track" {
+        val isrc = "USXXX9900001"
+
+        every { spotifyTrackGateway.findTrackBy(isrc) } returns null
+
+        gateway.findTrackBy(isrc) shouldBe null
+    }
+
     "should map found track through toTrack" {
         val isrc = "ISRC-1"
         val track = spotifyTrack(id = "track-1", name = "Track 1", isrc = isrc)

@@ -1,5 +1,6 @@
 package com.rafaelfo.labelfollower.api
 
+import com.rafaelfo.labelfollower.models.Isrc
 import com.rafaelfo.labelfollower.models.Track
 import com.rafaelfo.labelfollower.usecases.TrackFinder
 import org.springframework.web.bind.annotation.GetMapping
@@ -14,5 +15,5 @@ class TrackController(
 ) {
 
     @GetMapping("/{isrc}")
-    fun execute(@PathVariable isrc: String): Track = trackFinder.findBy(isrc)
+    fun execute(@PathVariable isrc: String): Track = trackFinder.findBy(Isrc.parse(isrc).value)
 }

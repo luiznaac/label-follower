@@ -7,7 +7,7 @@ interface ExternalInfoGateway {
 
     fun getLabel(isrc: String): Label
 
-    fun findTrackBy(isrc: String): Track
+    fun findTrackBy(isrc: String): Track?
 
     fun getTracksFrom(label: Label): Set<Track>
 }

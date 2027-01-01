@@ -23,6 +23,7 @@ Module → key files → seam index for the `backend/` lane, plus the app entry 
 - **`HealthChecker`** (`usecases/health/HealthChecker.kt`) — the inbound port every health component implements (`getHealthStatus(): HealthCheckResult`); `HealthHandler` collects the whole `Set<HealthChecker>` Spring builds. A new component is one `@Component` in `integrations/`.
 - **`HealthHandler`** (`usecases/health/HealthHandler.kt`) — the `GET /health` orchestration: run every checker, record each result through `HealthTelemetry`, return the list; the controller only maps it to its response DTO.
 - **`HealthTelemetry`** (`usecases/health/HealthTelemetry.kt`) — records the last result per component into the `health.check.status` gauge, increments `health.check.failures` per failed check and logs only the WARN/INFO state transitions. The gauge callback reads the last observation and never performs I/O.
+- **Track lookup** (`TrackFinder.kt`) — `findBy(isrc)` maps the external gateway's nullable lookup to `ResourceNotFoundException`, so an unknown well-formed ISRC is a usecase-level `404 resource_not_found`.
 - **Orchestration order** (`Consolidator.kt`) — `getLabels()` → `discoverNewTracksFrom(...)` per label → `createPlaylistWith(...)` only for non-empty results; don't reverse it or notify before discovery finishes.
 - **Domain errors** (`usecases/error/DomainException.kt`) — transport-agnostic bounded failure classes carrying their stable code; the API advice maps them to HTTP and boundary telemetry reads the code from the request attribute.
 
@@ -33,8 +34,8 @@ Module → key files → seam index for the `backend/` lane, plus the app entry 
 
 ### `models` — domain data
 **Purpose**: plain Kotlin data classes with no framework annotations.
-**Files**: `backend/src/main/kotlin/com/rafaelfo/labelfollower/models/Label.kt`, `models/Track.kt`
-**Seam(s)**: **`Label.matches(...)`** (`models/Label.kt`) is the label-identity rule — name equality plus copyright overlap (case-insensitive) — shared by the Spotify adapter and persistence; changing it affects both sides. `LayeringTest` keeps `models/` free of Spring, Exposed, OkHttp and Gson.
+**Files**: `backend/src/main/kotlin/com/rafaelfo/labelfollower/models/Label.kt`, `models/Track.kt`, `models/Isrc.kt`
+**Seam(s)**: **`Label.matches(...)`** (`models/Label.kt`) is the label-identity rule — name equality plus copyright overlap (case-insensitive) — shared by the Spotify adapter and persistence; changing it affects both sides. **`Isrc.parse(...)`** (`models/Isrc.kt`) normalizes (trim, optional leading `ISRC` label, spaces/hyphens, uppercase) and validates the compact 12-character structure, rejecting malformed input with `InvalidArgumentException`; controllers parse through it at the API boundary. `LayeringTest` keeps `models/` free of Spring, Exposed, OkHttp and Gson.
 
 ### `integrations/database` — Exposed adapter
 **Purpose**: implements `OurInfoGateway` against MySQL via Exposed.
@@ -48,7 +49,7 @@ Module → key files → seam index for the `backend/` lane, plus the app entry 
 **Purpose**: implements `ExternalInfoGateway` and `UserInfoGateway` against the real Spotify API.
 **Files**: `backend/src/main/kotlin/com/rafaelfo/labelfollower/integrations/spotify/{SpotifyGateway,SpotifyAlbumGateway,SpotifyTrackGateway,SpotifyLabelGateway,SpotifyUserPlaylistGateway,SpotifyAuth,SpotifyUserAuth,SpotifyConfig}.kt`; `integrations/spotify/models/*`, `integrations/spotify/responses/*`
 **Seam(s)**:
-- **`SpotifyGateway` → `ExternalInfoGateway`** (`SpotifyGateway.kt`) — composes the album/track/label gateways; Spotify JSON models stay inside this package.
+- **`SpotifyGateway` → `ExternalInfoGateway`** (`SpotifyGateway.kt`) — composes the album/track/label gateways; an empty Spotify search returns `null` from `findTrackBy` so the usecase owns the not-found outcome, and Spotify JSON models stay inside this package.
 - **`SpotifyUserPlaylistGateway` → `UserInfoGateway`** (`SpotifyUserPlaylistGateway.kt`) — creates the playlist in chunks and names it from the label; chunk size and name format are adapter-local.
 - **`SpotifyAuth` / `SpotifyUserAuth`** — client-credentials vs user-token exchange and refresh; change both together when the auth flow moves.
 
