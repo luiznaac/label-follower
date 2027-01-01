@@ -31,7 +31,7 @@ node <salgadinhos>/adapters/sandbox/run.mjs --stack node --workspace <repo-root>
 
 ## Label-follower-specific pieces
 
-- **`api/types.ts` mirrors `Track`/`Label`** (`backend/.../models/`) and the JSON shapes `api/` controllers return, including the RFC 9457 `ProblemDetail` error body — smaller surface than the sibling repos, no codegen either. Update it in the same commit as any backend DTO change; `ApiError.code` carries the bounded error code so pages branch on it and fall back to `message`.
+- **`api/types.ts` mirrors `Track`/`Label`** (`backend/.../models/`) and the JSON shapes `api/` controllers return, including the RFC 9457 `ProblemDetail` error body and the consolidation outcome types (`ConsolidateResponse`/`ConsolidateOutcome`) — smaller surface than the sibling repos, no codegen either. Update it in the same commit as any backend DTO change; `ApiError` carries the bounded `code`, the optional partial-failure `outcomes` and the ProblemDetail-derived `message` so pages branch on `code` and fall back to `message`.
 - **Port 8123** (`FRONTEND_DEV_PORT`, part of label-follower's port block — see the [root README's table](../README.md#ports)) with `strictPort: true`, so a taken port fails loudly instead of auto-incrementing: the served origin must stay identical to the Spotify redirect registered against it. `vite.config.ts` reads the env files through Vite's `loadEnv` — the config runs in Node and sees `process.env`, but Vite does not put the `.env`-file values there; the proxy target is `VITE_API_TARGET ?? http://localhost:8120`.
 - **`components/IsrcInput.tsx`/`TrackList.tsx`** are the core consolidation-flow UI; `SpotifyConnectButton.tsx` kicks off the PKCE flow.
 

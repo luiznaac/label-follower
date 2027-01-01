@@ -24,7 +24,7 @@ class ErrorTaxonomyTest : DescribeSpec({
                 ConflictException(),
                 UpstreamErrorException(),
                 UpstreamInvalidPayloadException(),
-                PartialFailureException(),
+                PartialFailureException(emptyList()),
             ).associate { ErrorTaxonomy.describe(it) to it.code }
 
             descriptors shouldBe mapOf(
@@ -73,7 +73,7 @@ class ErrorTaxonomyTest : DescribeSpec({
                 ProblemDescriptor(
                     status = 502,
                     title = "Partial Failure",
-                    detail = "Some items failed to complete.",
+                    detail = "Some labels failed to consolidate.",
                     code = "partial_failure",
                 ) to "partial_failure",
             )

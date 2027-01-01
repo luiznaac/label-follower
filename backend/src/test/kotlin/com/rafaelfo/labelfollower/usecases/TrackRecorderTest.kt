@@ -54,6 +54,23 @@ class TrackRecorderTest : StringSpec({
         verify(exactly = 1) { trackRecordingGateway.recordAlbum(label.canonicalName, album2) }
     }
 
+    "records run tracks that no longer appear in the current discovery inside the same transaction" {
+        val label = Label.seed("Monstercat")
+        var tracksRecordedInsideTransaction = false
+        every { ourInfoGateway.getLabelBy(label.canonicalName) } returns null
+        every { trackRecordingGateway.recordLabel(any()) } returns Unit
+        every { trackRecordingGateway.recordTracks(any(), any()) } answers {
+            tracksRecordedInsideTransaction = unitOfWork.active
+        }
+
+        recorder.record(label, emptySet(), setOf(track1))
+
+        unitOfWork.transactions shouldBe 1
+        tracksRecordedInsideTransaction shouldBe true
+        verify(exactly = 1) { trackRecordingGateway.recordTracks(label.canonicalName, setOf(track1)) }
+        verify(exactly = 0) { trackRecordingGateway.recordAlbum(any(), any()) }
+    }
+
     "merges the stored label signature with the incoming label before recording" {
         val stored = Label.seed(
             "Monstercat",

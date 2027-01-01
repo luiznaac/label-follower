@@ -11,10 +11,30 @@ export interface Track {
   spotifyId: string;
 }
 
+/** The named consolidation stage a failed label stopped at. */
+export type ConsolidateStage =
+  "discovery" | "playlist_create" | "playlist_read" | "playlist_add" | "record";
+
+/** The bounded failure a consolidation outcome carries when the label failed. */
+export interface ConsolidateOutcomeError {
+  code: string;
+  detail: string;
+}
+
+/** One followed label's consolidation result — flat camelCase, in walk order. */
+export interface ConsolidateOutcome {
+  label: string;
+  status: "succeeded" | "no_new_tracks" | "failed";
+  newTrackCount: number;
+  playlistId: string | null;
+  failedStage: ConsolidateStage | null;
+  error: ConsolidateOutcomeError | null;
+}
+
 /**
  * RFC 9457 ProblemDetail — the body every backend failure returns, rendered by the one exception
- * advice with the bounded `code` extension. `outcomes` is reserved for the consolidation
- * partial-failure contract.
+ * advice with the bounded `code` extension. `outcomes` is carried only by the 502
+ * `partial_failure` body.
  */
 export interface ProblemDetail {
   type: string;
@@ -23,7 +43,7 @@ export interface ProblemDetail {
   detail: string;
   instance: string;
   code: string;
-  outcomes?: unknown[];
+  outcomes?: ConsolidateOutcome[];
 }
 
 // --- one alias per endpoint -------------------------------------------------
@@ -40,10 +60,10 @@ export type DiscoverNewTracksResponse = Track[];
 /**
  * POST /consolidate — no request body or auth header needed; the backend is permanently
  * authenticated against Spotify (see AuthController / SpotifyUserAuth). Returns HTTP 200 with
- * an EMPTY body: it walks every stored label, creates Spotify playlists, and only logs its
- * progress. No per-label result is returned.
+ * one outcome per followed label in walk order (502 `partial_failure` carries the same
+ * outcomes array as a ProblemDetail extension).
  */
-export type ConsolidateResponse = undefined;
+export type ConsolidateResponse = { outcomes: ConsolidateOutcome[] };
 
 /** GET /auth/spotify/status */
 export interface SpotifyStatusResponse {

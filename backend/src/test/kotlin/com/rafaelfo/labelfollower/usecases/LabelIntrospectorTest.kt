@@ -3,6 +3,7 @@ package com.rafaelfo.labelfollower.usecases
 import com.rafaelfo.labelfollower.models.Album
 import com.rafaelfo.labelfollower.models.CatalogInterval
 import com.rafaelfo.labelfollower.models.Label
+import com.rafaelfo.labelfollower.models.NewReleases
 import com.rafaelfo.labelfollower.models.ReleaseDate
 import com.rafaelfo.labelfollower.models.Track
 import com.rafaelfo.labelfollower.models.TrackLookup
@@ -118,6 +119,29 @@ class LabelIntrospectorTest : StringSpec({
 
         verify(exactly = 1) {
             trackRecorder.record(label, setOf(discoveredAlbum))
+        }
+    }
+
+    "pure discovery yields new tracks and their albums without writing anything" {
+        val knownTrack = Track(name = "Track 1", isrc = "AABB123", spotifyId = "1")
+        val newTrack = Track(name = "Track 2", isrc = "CCDD456", spotifyId = "2")
+        val knownAlbum = album(id = "album-known", tracks = setOf(knownTrack))
+        val discoveredAlbum = album(id = "album-new", tracks = setOf(newTrack))
+
+        every { externalInfoGateway.getAlbumsFrom(label, interval) } returns setOf(knownAlbum, discoveredAlbum)
+        every { ourInfoGateway.knownTrackIsrcs(label.canonicalName) } returns setOf(knownTrack.isrc)
+
+        introspector.discoverNewReleasesFrom(label) shouldBe NewReleases(
+            albums = setOf(discoveredAlbum),
+            tracks = setOf(newTrack),
+        )
+
+        verify(exactly = 1) {
+            externalInfoGateway.getAlbumsFrom(label, interval)
+            ourInfoGateway.knownTrackIsrcs(label.canonicalName)
+        }
+        verify(exactly = 0) {
+            trackRecorder.record(any(), any())
         }
     }
 

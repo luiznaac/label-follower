@@ -1,5 +1,6 @@
 package com.rafaelfo.labelfollower.usecases.error
 
+import com.rafaelfo.labelfollower.usecases.ConsolidateOutcome
 import com.rafaelfo.labelfollower.usecases.telemetry.TelemetryAttributes
 
 /**
@@ -32,5 +33,7 @@ class UpstreamErrorException(cause: Throwable? = null) :
 class UpstreamInvalidPayloadException(cause: Throwable? = null) :
     DomainException(TelemetryAttributes.UPSTREAM_INVALID_PAYLOAD, cause)
 
-class PartialFailureException(cause: Throwable? = null) :
-    DomainException(TelemetryAttributes.PARTIAL_FAILURE, cause)
+class PartialFailureException(
+    val outcomes: List<ConsolidateOutcome>,
+    cause: Throwable? = null,
+) : DomainException(TelemetryAttributes.PARTIAL_FAILURE, cause)

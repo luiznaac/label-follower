@@ -1,5 +1,6 @@
 import { parseProblem } from "../lib/problem.ts";
 import type {
+  ConsolidateOutcome,
   ConsolidateResponse,
   DisconnectSpotifyResponse,
   DiscoverNewTracksResponse,
@@ -16,6 +17,7 @@ export class ApiError extends Error {
     readonly status: number,
     readonly code: string | null,
     message: string,
+    readonly outcomes: ConsolidateOutcome[] | null = null,
   ) {
     super(message);
     this.name = "ApiError";
@@ -36,10 +38,10 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       body = undefined;
     }
     const problem = parseProblem(res.statusText, body);
-    throw new ApiError(res.status, problem.code, problem.message);
+    throw new ApiError(res.status, problem.code, problem.message, problem.outcomes);
   }
 
-  // /consolidate returns 200 with no body; several endpoints could 204. Guard .json().
+  // Some endpoints return 204 or an empty body; guard .json().
   if (res.status === 204) return undefined as T;
   const text = await res.text();
   return (text ? JSON.parse(text) : undefined) as T;

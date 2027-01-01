@@ -48,6 +48,10 @@ _Avoid_: sync, aggregate
 One label's playlist build, kept from its start so a retry can resume it.
 _Avoid_: job, batch
 
+**Consolidation outcome**:
+One followed label's consolidation result — succeeded, nothing new, or failed at a named stage with a bounded error.
+_Avoid_: result row, status report
+
 **Candidate**:
 An album whose ℗ owner matched a label signature but whose label string did not prove the signature, pending confirmation.
 _Avoid_: match, suggestion
