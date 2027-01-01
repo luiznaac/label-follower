@@ -16,7 +16,7 @@ The accepted security posture for this single-user app:
 
 - The app's **client ID** is public and lives in `backend/src/main/resources/application.properties` (`spotify.clientId`).
 - The matching **client secret** is supplied as the `SPOTIFY_CLIENT_SECRET` environment variable. Locally it comes from the gitignored `.env` (copy `.env.example`); the full-stack compose file requires it.
-- There is no fake fixture: Spotify rejects an invalid client secret, so dev needs a real value.
+- Live Spotify rejects an invalid client secret, so live development needs a real value. The offline acceptance stub accepts a dev-only fixture (`dev-spotify-client-secret`); see the [acceptance runbook](acceptance.md).
 
 ## Redirect URI
 

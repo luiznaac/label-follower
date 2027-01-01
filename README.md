@@ -6,7 +6,7 @@ Keep up with the record labels you follow on Spotify: label-follower finds new t
 
 ## Quickstart
 
-JDK 17, Node 20+ and Docker (for MySQL), plus a Spotify app client secret — copy [`.env.example`](.env.example) to `.env` and fill it in; the [Spotify app runbook](docs/runbooks/spotify-app.md) covers the app and its redirect URI.
+JDK 17, Node 22 and Docker (for MySQL), plus a Spotify app client secret — copy [`.env.example`](.env.example) to `.env` and fill it in; the [Spotify app runbook](docs/runbooks/spotify-app.md) covers the app and its redirect URI.
 
 ```bash
 npm run setup
@@ -52,7 +52,7 @@ The backend owns the Spotify integration, the label and track store, and the pla
 
 ## Limits
 
-- **Single-user, no-auth API.** The API has no authentication and serves one connected Spotify account and one label store. Run it on loopback or a private network, or add authentication at the reverse proxy — never expose it publicly as-is. The unauthenticated status/exchange/disconnect endpoints and the consolidate/explore endpoints are reachable by anyone who can reach the API.
+- **Single-user, no-auth API.** The API has no authentication and serves one connected Spotify account and one label store. Run it on loopback or a private network, or add authentication at the reverse proxy — never expose it publicly as-is. Every endpoint — including the Spotify status/exchange/disconnect, explore, candidate and consolidate endpoints — is reachable by anyone who can reach the API.
 - **Plaintext refresh token at rest.** The connected Spotify refresh token is stored unencrypted in the `spotify_account` row in MySQL; anyone who can read that database, its volume or its backups can act as the connected Spotify account. This is accepted for single-user self-hosting — protect the database accordingly.
 - **Public client ID.** The Spotify app client ID is public and committed in `backend/src/main/resources/application.properties`; it is not a secret. Only the client secret is secret and supplied as an environment variable.
 - Live Spotify needs a real app client secret — it rejects a fake value. Offline acceptance does not: the [acceptance runbook](docs/runbooks/acceptance.md) points the API at the in-repo Spotify stub, which accepts a dev-only fixture secret.
@@ -73,7 +73,7 @@ The backend owns the Spotify integration, the label and track store, and the pla
 - [Frontend coding standards](frontend/CODING_STANDARDS.md) — open it when a React idiom is not enforced by Biome or tsc.
 - [Observability contract](backend/docs/observability.md) — open it before adding or changing anything that emits telemetry.
 - [Spotify app runbook](docs/runbooks/spotify-app.md) — open it when creating the Spotify app, setting the redirect URI or rotating the client secret.
-- [Acceptance runbook](docs/runbooks/acceptance.md) — open it to boot the stack offline (MySQL, Spotify stub, API, SPA) for the dependency-smoke manifest at [`docs/acceptance/dependency-smoke.json`](docs/acceptance/dependency-smoke.json).
+- [Acceptance runbook](docs/runbooks/acceptance.md) — open it to boot the stack offline (MySQL, Spotify stub, API, SPA) for the [dependency-smoke manifest](docs/assets/dependency-smoke.json).
 - [Repo page runbook](docs/runbooks/repo-page.md) — open it when the description, topics or social preview need to follow the primary screen.
 - [Decision records](docs/adr/) — open them when a hard-to-reverse choice needs its rationale.
 

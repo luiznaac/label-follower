@@ -23,7 +23,7 @@ A fresh worktree has no `node_modules`, so the first `npm test` fails with `vite
 node <salgadinhos>/adapters/sandbox/run.mjs --stack node --workspace <repo-root> -- npm --prefix frontend ci
 ```
 
-`--stack node` is required because the monorepo root's `package.json` is a dependency-less scripts shim, so the runner's marker detection intentionally does not detect it (its error suggests pointing at `frontend/`). The command mirrors the frontend install in `npm run setup`, but the install runs in the sandbox, never on the host — the rule and setup live in `salgadinhos` at `global/AGENTS.md` → "Sandbox for third-party installs" and `docs/salgadinhos/sandbox-bootstrap.md`.
+`--stack node` is required because the monorepo root's `package.json` is a dependency-less scripts shim, so the runner's marker detection intentionally does not detect it (its error suggests pointing at `frontend/`). The command mirrors the frontend install in `npm run setup`, but the install runs in the sandbox, never on the host — the rule and setup live in `salgadinhos` at `global/AGENTS.md` → "Sandbox for third-party installs" and `docs/runbooks/sandbox-bootstrap.md`.
 
 ## Spotify auth starts in the browser and finishes on the backend
 
@@ -31,7 +31,7 @@ node <salgadinhos>/adapters/sandbox/run.mjs --stack node --workspace <repo-root>
 
 ## Label-follower-specific pieces
 
-- **`api/types.ts` mirrors `Track`/`Label`** (`backend/.../models/`) and the JSON shapes `api/` controllers return, including the RFC 9457 `ProblemDetail` error body and the consolidation outcome types (`ConsolidateResponse`/`ConsolidateOutcome`) — smaller surface than the sibling repos, no codegen either. Update it in the same commit as any backend DTO change; `ApiError` carries the bounded `code`, the optional partial-failure `outcomes` and the ProblemDetail-derived `message` so pages branch on `code` and fall back to `message`.
+- **`api/types.ts` mirrors the serialized backend DTOs** — `Track`, `LabelCandidate`, the consolidation outcome types (`ConsolidateResponse`/`ConsolidateOutcome`) and the JSON shapes `api/` controllers return, including the RFC 9457 `ProblemDetail` error body and the snake_case `/health` contract — smaller surface than the sibling repos, no codegen either. (`Label` is never serialized, so it is intentionally not mirrored.) Update it in the same commit as any backend DTO change; `ApiError` carries the bounded `code`, the optional partial-failure `outcomes` and the ProblemDetail-derived `message` so pages branch on `code` and fall back to `message`.
 - **Port 8123** (`FRONTEND_DEV_PORT`, part of label-follower's port block — see the [root README's table](../README.md#ports)) with `strictPort: true`, so a taken port fails loudly instead of auto-incrementing: the served origin must stay identical to the Spotify redirect registered against it. `vite.config.ts` reads the env files through Vite's `loadEnv` — the config runs in Node and sees `process.env`, but Vite does not put the `.env`-file values there; the proxy target is `VITE_API_TARGET ?? http://localhost:8120`.
 - **`components/IsrcInput.tsx`/`TrackList.tsx`** are the core consolidation-flow UI; `SpotifyConnectButton.tsx` kicks off the PKCE flow.
 
