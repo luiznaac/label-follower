@@ -2,20 +2,23 @@ package com.rafaelfo.labelfollower.usecases
 
 import com.rafaelfo.labelfollower.models.Label
 import com.rafaelfo.labelfollower.models.Track
+import com.rafaelfo.labelfollower.models.TrackLookup
 import org.springframework.stereotype.Service
+import java.time.Clock
 
 @Service
 class LabelIntrospector(
     private val externalInfoGateway: ExternalInfoGateway,
     private val ourInfoGateway: OurInfoGateway,
+    private val catalogWindow: CatalogWindow,
+    private val clock: Clock,
 ) {
 
-    fun discoverNewTracksFrom(track: Track): Set<Track> {
-        return discoverNewTracksFrom(track.getLabel())
-    }
+    fun discoverNewTracksFrom(lookup: TrackLookup): Set<Track> =
+        discoverNewTracksFrom(resolvedLabel(lookup))
 
     fun discoverNewTracksFrom(label: Label): Set<Track> {
-        val labelTracks = externalInfoGateway.getTracksFrom(label)
+        val labelTracks = recentTracksFrom(label)
         val ourTracks = ourInfoGateway.getTracksFrom(label).map { it.isrc }
 
         return labelTracks.filterNot { ourTracks.contains(it.isrc) }.toSet().also {
@@ -23,17 +26,15 @@ class LabelIntrospector(
         }
     }
 
-    fun introspectFrom(track: Track): Set<Track> {
-        return externalInfoGateway.getTracksFrom(
-            track.getLabel()
-        )
-    }
+    fun introspectFrom(lookup: TrackLookup): Set<Track> = recentTracksFrom(resolvedLabel(lookup))
 
-    private fun Track.getLabel(): Label {
-        val trackLabel = externalInfoGateway.getLabel(isrc)
+    private fun recentTracksFrom(label: Label): Set<Track> =
+        externalInfoGateway.getAlbumsFrom(label, catalogWindow.interval(clock))
+            .flatMap { it.tracks }
+            .toSet()
 
-        return ourInfoGateway.getLabelBy(trackLabel.name)?.run {
-            copy(copyrights = copyrights + trackLabel.copyrights)
-        } ?: trackLabel
-    }
+    private fun resolvedLabel(lookup: TrackLookup): Label =
+        ourInfoGateway.getLabelBy(lookup.label.name)?.run {
+            copy(copyrights = copyrights + lookup.label.copyrights)
+        } ?: lookup.label
 }

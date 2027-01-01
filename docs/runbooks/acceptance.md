@@ -75,7 +75,7 @@ the manifest, never here; the runner owns its browser, so nothing here boots one
 | port  | `8120` |
 | stop  | `fuser -k 8120/tcp \|\| true` |
 | build | `./gradlew --no-daemon classes` |
-| env   | `MYSQL_HOST=localhost`<br>`MYSQL_PORT=8122`<br>`MYSQL_USER=root`<br>`MYSQL_PASSWORD=`<br>`KTOR_PORT=8120`<br>`TELEMETRY_CONSOLE=true`<br>`SPOTIFY_CLIENT_SECRET=dev-spotify-client-secret`<br>`SPOTIFY_AUTH_URI=http://127.0.0.1:8124/api/token`<br>`SPOTIFY_API_URI=http://127.0.0.1:8124` |
+| env   | `MYSQL_HOST=localhost`<br>`MYSQL_PORT=8122`<br>`MYSQL_USER=root`<br>`MYSQL_PASSWORD=`<br>`KTOR_PORT=8120`<br>`TELEMETRY_CONSOLE=true`<br>`SPOTIFY_CLIENT_SECRET=dev-spotify-client-secret`<br>`SPOTIFY_AUTH_URI=http://127.0.0.1:8124/api/token`<br>`SPOTIFY_API_URI=http://127.0.0.1:8124`<br>`CATALOG_WINDOW_ROLLING=P10Y` |
 | cwd   | `backend` |
 
 ## web

@@ -19,12 +19,12 @@ class IntrospectController(
     @GetMapping("/fromTrack/{isrc}")
     fun execute(@PathVariable isrc: String) =
         labelIntrospector.introspectFrom(
-            trackFinder.findBy(Isrc.parse(isrc).value)
+            trackFinder.findWithLabelBy(Isrc.parse(isrc).value)
         )
 
     @PostMapping("/newTracks/{isrc}")
     fun findNewTracks(@PathVariable isrc: String) =
         labelIntrospector.discoverNewTracksFrom(
-            trackFinder.findBy(Isrc.parse(isrc).value)
+            trackFinder.findWithLabelBy(Isrc.parse(isrc).value)
         )
 }

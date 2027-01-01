@@ -4,8 +4,12 @@ import com.rafaelfo.labelfollower.integrations.httputils.RafaHttp
 import com.rafaelfo.labelfollower.integrations.httputils.sharedJsonMapper
 import com.rafaelfo.labelfollower.integrations.httputils.toJson
 import com.rafaelfo.labelfollower.integrations.spotify.models.SpotifyArtist
+import com.rafaelfo.labelfollower.models.Album
+import com.rafaelfo.labelfollower.models.CatalogInterval
 import com.rafaelfo.labelfollower.models.Label
+import com.rafaelfo.labelfollower.models.ReleaseDate
 import com.rafaelfo.labelfollower.models.Track
+import com.rafaelfo.labelfollower.models.TrackLookup
 import com.rafaelfo.labelfollower.usecases.error.UpstreamInvalidPayloadException
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.StringSpec
@@ -56,13 +60,13 @@ class SpotifyContractTest : StringSpec({
         withHarness { harness ->
             harness.enqueueJson(searchTrackBody(trackPayload(artists = null)))
             harness.enqueueJson(searchTrackBody(trackPayload(artists = null)))
+            harness.enqueueJson(albumPayload().toJson())
 
-            harness.gateway.findTrackBy(ISRC) shouldBe Track(
-                name = "Track 1",
-                isrc = ISRC,
-                spotifyId = "track-1",
-            )
             harness.trackGateway.findTrackBy(ISRC)?.artists.orEmpty() shouldBe emptySet<SpotifyArtist?>()
+            harness.gateway.findTrackBy(ISRC) shouldBe TrackLookup(
+                track = Track(name = "Track 1", isrc = ISRC, spotifyId = "track-1"),
+                label = Label(name = "Label 1", copyrights = setOf("Label 1")),
+            )
         }
     }
 
@@ -72,7 +76,7 @@ class SpotifyContractTest : StringSpec({
             harness.enqueueJson(albumPayload(label = null).toJson())
 
             shouldThrow<UpstreamInvalidPayloadException> {
-                harness.gateway.getLabel(ISRC)
+                harness.gateway.findTrackBy(ISRC)
             }
         }
         withHarness { harness ->
@@ -80,7 +84,7 @@ class SpotifyContractTest : StringSpec({
             harness.enqueueJson(albumPayload(label = "  ").toJson())
 
             shouldThrow<UpstreamInvalidPayloadException> {
-                harness.gateway.getLabel(ISRC)
+                harness.gateway.findTrackBy(ISRC)
             }
         }
     }
@@ -90,7 +94,7 @@ class SpotifyContractTest : StringSpec({
             harness.enqueueJson(searchTrackBody(trackPayload()))
             harness.enqueueJson(albumPayload(copyrights = null).toJson())
 
-            harness.gateway.getLabel(ISRC) shouldBe Label(
+            harness.gateway.findTrackBy(ISRC)?.label shouldBe Label(
                 name = "Label 1",
                 copyrights = emptySet(),
             )
@@ -102,7 +106,7 @@ class SpotifyContractTest : StringSpec({
             harness.enqueueJson(searchTrackBody(trackPayload(albumId = null)))
 
             shouldThrow<UpstreamInvalidPayloadException> {
-                harness.gateway.getLabel(ISRC)
+                harness.gateway.findTrackBy(ISRC)
             }
         }
     }
@@ -113,7 +117,7 @@ class SpotifyContractTest : StringSpec({
             harness.enqueueJson(bulkAlbumsBody(albumPayload(tracks = null)))
 
             shouldThrow<UpstreamInvalidPayloadException> {
-                harness.gateway.getTracksFrom(requestedLabel)
+                harness.gateway.getAlbumsFrom(requestedLabel, WIDE_INTERVAL)
             }
         }
     }
@@ -124,7 +128,7 @@ class SpotifyContractTest : StringSpec({
             harness.enqueueJson(bulkAlbumsBody(albumPayload(releaseDate = null)))
 
             shouldThrow<UpstreamInvalidPayloadException> {
-                harness.gateway.getTracksFrom(requestedLabel)
+                harness.gateway.getAlbumsFrom(requestedLabel, WIDE_INTERVAL)
             }
         }
         withHarness { harness ->
@@ -132,7 +136,7 @@ class SpotifyContractTest : StringSpec({
             harness.enqueueJson(bulkAlbumsBody(albumPayload(releaseDate = " ")))
 
             shouldThrow<UpstreamInvalidPayloadException> {
-                harness.gateway.getTracksFrom(requestedLabel)
+                harness.gateway.getAlbumsFrom(requestedLabel, WIDE_INTERVAL)
             }
         }
     }
@@ -143,7 +147,7 @@ class SpotifyContractTest : StringSpec({
             harness.enqueueJson(bulkAlbumsBody(albumPayload(id = null)))
 
             shouldThrow<UpstreamInvalidPayloadException> {
-                harness.gateway.getTracksFrom(requestedLabel)
+                harness.gateway.getAlbumsFrom(requestedLabel, WIDE_INTERVAL)
             }
         }
         withHarness { harness ->
@@ -151,7 +155,26 @@ class SpotifyContractTest : StringSpec({
             harness.enqueueJson(bulkAlbumsBody(albumPayload(id = " ")))
 
             shouldThrow<UpstreamInvalidPayloadException> {
-                harness.gateway.getTracksFrom(requestedLabel)
+                harness.gateway.getAlbumsFrom(requestedLabel, WIDE_INTERVAL)
+            }
+        }
+    }
+
+    "maps a full album with a missing or blank album type to upstream_invalid_payload" {
+        withHarness { harness ->
+            harness.enqueueJson(searchAlbumBody(listOf(searchAlbumPayload())))
+            harness.enqueueJson(bulkAlbumsBody(albumPayload(albumType = null)))
+
+            shouldThrow<UpstreamInvalidPayloadException> {
+                harness.gateway.getAlbumsFrom(requestedLabel, WIDE_INTERVAL)
+            }
+        }
+        withHarness { harness ->
+            harness.enqueueJson(searchAlbumBody(listOf(searchAlbumPayload())))
+            harness.enqueueJson(bulkAlbumsBody(albumPayload(albumType = " ")))
+
+            shouldThrow<UpstreamInvalidPayloadException> {
+                harness.gateway.getAlbumsFrom(requestedLabel, WIDE_INTERVAL)
             }
         }
     }
@@ -274,8 +297,9 @@ class SpotifyContractTest : StringSpec({
     "track search requests keep limit within 1..10 and depth within 1000" {
         withHarness { harness ->
             harness.enqueueJson(searchTrackBody(trackPayload()))
+            harness.enqueueJson(albumPayload().toJson())
 
-            harness.gateway.findTrackBy(ISRC) shouldBe Track(
+            harness.gateway.findTrackBy(ISRC)?.track shouldBe Track(
                 name = "Track 1",
                 isrc = ISRC,
                 spotifyId = "track-1",
@@ -288,6 +312,26 @@ class SpotifyContractTest : StringSpec({
             val offset = queryInt(request, "offset")
             (limit in 1..10) shouldBe true
             (offset + limit <= 1000) shouldBe true
+        }
+    }
+
+    "single track lookup issues one ISRC search and one album fetch" {
+        withHarness { harness ->
+            harness.enqueueJson(searchTrackBody(trackPayload()))
+            harness.enqueueJson(albumPayload().toJson())
+
+            val lookup = harness.gateway.findTrackBy(ISRC)
+
+            lookup shouldBe TrackLookup(
+                track = Track(name = "Track 1", isrc = ISRC, spotifyId = "track-1"),
+                label = Label(name = "Label 1", copyrights = setOf("Label 1")),
+            )
+            harness.server.requestCount shouldBe 2
+            val search = harness.server.takeRequest()
+            requestUrl(search).encodedPath shouldBe "/v1/search"
+            requestUrl(search).queryParameter("q") shouldBe "isrc:$ISRC"
+            val album = harness.server.takeRequest()
+            requestUrl(album).encodedPath shouldBe "/v1/albums/album-1"
         }
     }
 
@@ -328,14 +372,25 @@ class SpotifyContractTest : StringSpec({
             harness.enqueueJson(bulkAlbumsBody(albumPayload(), null))
             harness.enqueueJson(bulkTracksBody(trackPayload(), null))
 
-            harness.gateway.getTracksFrom(requestedLabel) shouldBe setOf(
-                Track(name = "Track 1", isrc = ISRC, spotifyId = "track-1"),
+            harness.gateway.getAlbumsFrom(requestedLabel, WIDE_INTERVAL) shouldBe setOf(
+                Album(
+                    albumId = "album-1",
+                    name = "Album 1",
+                    releaseDate = ReleaseDate.parse("2023-06-01"),
+                    albumType = "album",
+                    tracks = setOf(Track(name = "Track 1", isrc = ISRC, spotifyId = "track-1")),
+                ),
             )
         }
     }
 })
 
 private const val ISRC = "USXXX9900001"
+
+private val WIDE_INTERVAL = CatalogInterval(
+    since = Instant.parse("2000-01-01T00:00:00Z"),
+    until = Instant.parse("2100-01-01T00:00:00Z"),
+)
 
 private class ContractHarness : AutoCloseable {
     val server = MockWebServer().also { it.start() }
@@ -466,6 +521,7 @@ private fun albumPayload(
     label: String? = "Label 1",
     copyrights: List<String>? = listOf("2023 Label 1"),
     releaseDate: String? = "2023-06-01",
+    albumType: String? = "album",
     tracks: List<Map<String, Any?>?>? = listOf(trackPayload()),
 ): Map<String, Any?> = buildMap {
     if (id != null) put("id", id)
@@ -473,5 +529,6 @@ private fun albumPayload(
     if (label != null) put("label", label)
     if (copyrights != null) put("copyrights", copyrights.map { mapOf("text" to it) })
     if (releaseDate != null) put("release_date", releaseDate)
+    if (albumType != null) put("album_type", albumType)
     if (tracks != null) put("tracks", mapOf("items" to tracks))
 }
