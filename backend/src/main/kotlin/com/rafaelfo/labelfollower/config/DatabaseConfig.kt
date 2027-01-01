@@ -7,6 +7,11 @@ import org.springframework.context.annotation.Configuration
 
 const val DATABASE_NAME = "labelfollower"
 
+// Connection posture (accepted family-scaffold standard): Exposed URL-connect per transaction —
+// no HikariCP/DataSource and no pool telemetry. Every `transaction {}` opens its own JDBC
+// connection, which is fine for this single-user service; revisit only if concurrency becomes
+// material, and keep the change confined to this database config.
+
 // Shared by the Exposed connection below and by the Flyway migrator, which runs in its own
 // process before the app boots (config/migration/Migrator.kt) and so cannot read the Spring
 // context. One definition, so the two can't drift apart.
