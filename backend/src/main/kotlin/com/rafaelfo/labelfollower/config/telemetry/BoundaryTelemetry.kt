@@ -28,5 +28,6 @@ class BoundaryTelemetry : HandlerExceptionResolver {
 
     companion object {
         const val EXCEPTION_ATTRIBUTE = "com.rafaelfo.labelfollower.telemetry.boundaryFailure"
+        const val DOMAIN_ERROR_CODE_ATTRIBUTE = "com.rafaelfo.labelfollower.telemetry.domainErrorCode"
     }
 }

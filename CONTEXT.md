@@ -8,9 +8,17 @@ The vocabulary label-follower uses for record labels, their releases and the pla
 A record label whose releases the user follows on Spotify.
 _Avoid_: publisher, imprint
 
+**Label signature**:
+A label's identity — its canonical key, display name, alias set, normalized ℗ owner set and accepted artist roster.
+_Avoid_: identity, fingerprint
+
+**Album**:
+A Spotify release — album, single or compilation — carrying a release date and one or more tracks.
+_Avoid_: record, discography
+
 **Track**:
-A single recording released by a label, identified by its ISRC.
-_Avoid_: song, release
+A single recording on an **Album**, identified by its ISRC.
+_Avoid_: song, release (use **Album**)
 
 **ISRC**:
 International Standard Recording Code — the 12-character code that identifies a track across services and is the lookup key for every discovery flow.
@@ -19,6 +27,10 @@ _Avoid_: id, code
 **Catalog**:
 The recent releases a label has put out, as Spotify reports them at lookup time.
 _Avoid_: discography, backlog
+
+**Catalog window**:
+The recent interval of a label's catalog, half-open from its start up to the present, that introspection compares against.
+_Avoid_: cutoff, date range
 
 **Introspect**:
 To read a label's catalog and compare it with the tracks label-follower already knows, so the difference is visible.
@@ -29,8 +41,16 @@ A track in a label's catalog that label-follower has not recorded yet.
 _Avoid_: unreleased, discovery
 
 **Consolidate**:
-To introspect every followed label and build one Spotify playlist from all the new tracks found.
+To introspect every followed label and build one Spotify playlist per label from that label's new tracks.
 _Avoid_: sync, aggregate
+
+**Playlist run**:
+One label's playlist build, kept from its start so a retry can resume it.
+_Avoid_: job, batch
+
+**Candidate**:
+An album whose ℗ owner matched a label signature but whose label string did not prove the signature, pending confirmation.
+_Avoid_: match, suggestion
 
 **Followed label**:
 A label the user has registered with label-follower; consolidation walks this set.
@@ -38,4 +58,12 @@ _Avoid_: saved label, subscription
 
 **Spotify login**:
 The Spotify account authorization label-follower uses to create playlists on the user's behalf.
+_Avoid_: session, token
+
+**Error code**:
+The bounded machine-readable string a failure carries across the API, telemetry and SPA, rendered as the ProblemDetails `code` extension so pages branch on it instead of free text.
+_Avoid_: error message, status text
+
+**Connected account**:
+The single Spotify account label-follower currently acts on; disconnected when its credentials are rejected.
 _Avoid_: session, token

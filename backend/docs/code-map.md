@@ -6,15 +6,16 @@ Module → key files → seam index for the `backend/` lane, plus the app entry 
 
 ### `api` — Spring MVC controllers
 **Purpose**: the HTTP boundary — thin `@RestController`s that extract request data and delegate straight to a usecase.
-**Files**: `backend/src/main/kotlin/com/rafaelfo/labelfollower/api/ConsolidatorController.kt`, `api/IntrospectController.kt`, `api/TrackController.kt`, `api/AuthController.kt`, `api/HealthController.kt`
+**Files**: `backend/src/main/kotlin/com/rafaelfo/labelfollower/api/ConsolidatorController.kt`, `api/IntrospectController.kt`, `api/TrackController.kt`, `api/AuthController.kt`, `api/HealthController.kt`, `api/ProblemDetailsAdvice.kt`, `api/ErrorTaxonomy.kt`
 **Seam(s)**:
 - **Controller → usecase** (`ConsolidatorController.kt`, `IntrospectController.kt`, `TrackController.kt`) — calls `Consolidator.introspectAllLabelsAndNotify()`, or `TrackFinder.findBy(isrc)` followed by `LabelIntrospector.introspectFrom(...)` / `.discoverNewTracksFrom(...)`. Keep business logic out of the method body; only path-variable and header extraction belong here.
 - **Auth boundary** (`AuthController.kt`) — `GET /auth/spotify/status`, `POST /auth/spotify/exchange` and `DELETE /auth/spotify`; the code exchange is server-side, so the backend owns the refresh token and the frontend never holds one.
 - **Health surface** (`HealthController.kt`) — `GET /health` delegates to `HealthHandler` and maps each result to the snake_case component list; `GET /health/internal` is the cheap liveness body `{"is_healthy":true}`. The Docker health probe calls the latter.
+- **Error boundary** (`ProblemDetailsAdvice.kt`, `ErrorTaxonomy.kt`) — `ProblemDetailsAdvice` renders every failure as RFC 9457 ProblemDetails with the bounded `code` extension; domain exceptions map to per-class status/title/stable detail, framework rejections keep their framework status with the status-driven code map, and unexpected exceptions stay 500. The advice sets the domain-code request attribute read by `RequestTelemetryFilter`.
 
 ### `usecases` — business logic and ports
 **Purpose**: the orchestration services plus the port interfaces the integration layer implements, and the health-check domain model.
-**Files**: `backend/src/main/kotlin/com/rafaelfo/labelfollower/usecases/{Consolidator,LabelIntrospector,TrackFinder}.kt`, `usecases/{OurInfoGateway,ExternalInfoGateway,UserInfoGateway}.kt`, `usecases/health/{HealthChecker,HealthCheckResult,HealthHandler,HealthTelemetry}.kt`
+**Files**: `backend/src/main/kotlin/com/rafaelfo/labelfollower/usecases/{Consolidator,LabelIntrospector,TrackFinder}.kt`, `usecases/{OurInfoGateway,ExternalInfoGateway,UserInfoGateway}.kt`, `usecases/error/DomainException.kt`, `usecases/health/{HealthChecker,HealthCheckResult,HealthHandler,HealthTelemetry}.kt`
 **Seam(s)**:
 - **`OurInfoGateway`** (`usecases/OurInfoGateway.kt`) — persisted label/track data (`getTracksFrom`, `saveTracks`, `getLabelBy`, `getLabels`); implemented by `OurInfoGatewayImpl`. It exposes only `Label`/`Track`, never Exposed types.
 - **`ExternalInfoGateway`** (`usecases/ExternalInfoGateway.kt`) — third-party lookups (`getLabel`, `findTrackBy`, `getTracksFrom`); implemented by `SpotifyGateway`. No `Spotify*` type may appear in `usecases/`.
@@ -23,6 +24,7 @@ Module → key files → seam index for the `backend/` lane, plus the app entry 
 - **`HealthHandler`** (`usecases/health/HealthHandler.kt`) — the `GET /health` orchestration: run every checker, record each result through `HealthTelemetry`, return the list; the controller only maps it to its response DTO.
 - **`HealthTelemetry`** (`usecases/health/HealthTelemetry.kt`) — records the last result per component into the `health.check.status` gauge, increments `health.check.failures` per failed check and logs only the WARN/INFO state transitions. The gauge callback reads the last observation and never performs I/O.
 - **Orchestration order** (`Consolidator.kt`) — `getLabels()` → `discoverNewTracksFrom(...)` per label → `createPlaylistWith(...)` only for non-empty results; don't reverse it or notify before discovery finishes.
+- **Domain errors** (`usecases/error/DomainException.kt`) — transport-agnostic bounded failure classes carrying their stable code; the API advice maps them to HTTP and boundary telemetry reads the code from the request attribute.
 
 ### `usecases/telemetry` — telemetry contract constants
 **Purpose**: the token-free names every telemetry wiring and test shares — semconv attribute keys, the bounded `error.type` code map and the metric catalog (names, units, buckets, attribute allowlists).

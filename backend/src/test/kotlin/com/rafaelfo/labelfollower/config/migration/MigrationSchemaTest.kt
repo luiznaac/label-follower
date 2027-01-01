@@ -11,7 +11,6 @@ import org.jetbrains.exposed.v1.core.ExperimentalDatabaseMigrationApi
 import org.jetbrains.exposed.v1.jdbc.Database
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import org.jetbrains.exposed.v1.migration.jdbc.MigrationUtils
-import org.junit.jupiter.api.Tag
 
 // The guard that keeps db/migration/ and the Exposed tables from drifting apart — the failure
 // mode that made `mysql/init.sql` unmaintainable. MySqlContainerExtension.beforeProject() already
@@ -19,9 +18,11 @@ import org.junit.jupiter.api.Tag
 // to change for it to match `allTables`. Anything non-empty means someone edited a *Table without
 // writing the migration, or vice versa. The mapped port is the one this run's container exposes.
 //
-// Both markers are needed: Kotest filters on its own `@Tags`, and the JUnit `@Tag` is the
-// platform-level convention Gradle's `excludeTags`/`includeTags` understands.
-@Tag("integration")
+// Needs a Docker daemon: `./gradlew unitTest` excludes it and never touches Docker, while the
+// Docker-backed lanes run it after `dockerPreflight` has confirmed the daemon is reachable.
+//
+// Kotest filters on its own `@Tags`; it ignores the JUnit `@Tag` and the platform `excludeTags`
+// filter, so the exclusion rides on Kotest's tag expression (`kotest.tags`).
 @Tags("integration")
 @OptIn(ExperimentalDatabaseMigrationApi::class)
 class MigrationSchemaTest : StringSpec({

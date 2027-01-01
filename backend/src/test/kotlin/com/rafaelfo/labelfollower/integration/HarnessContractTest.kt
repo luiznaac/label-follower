@@ -5,7 +5,6 @@ import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.string.shouldContain
-import org.junit.jupiter.api.Tag
 import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
@@ -14,7 +13,6 @@ import java.net.http.HttpResponse
 // Pins the harness contract: the suite takes its database coordinates from its own shared
 // container and its app port from the OS, never the dev block. A regression here only shows up as
 // a collision once two runs overlap, which is exactly when it is hardest to diagnose.
-@Tag("integration")
 @Tags("integration")
 @IntegrationTest
 class HarnessContractTest : StringSpec({

@@ -5,6 +5,10 @@ import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.LoggerContext
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
+import com.rafaelfo.labelfollower.api.ProblemDetailsAdvice
+import com.rafaelfo.labelfollower.usecases.error.ConflictException
+import com.rafaelfo.labelfollower.usecases.error.ResourceNotFoundException
+import com.rafaelfo.labelfollower.usecases.error.UpstreamErrorException
 import com.rafaelfo.labelfollower.usecases.telemetry.MetricCatalog
 import com.rafaelfo.labelfollower.usecases.telemetry.TelemetryAttributes
 import io.kotest.core.spec.style.DescribeSpec
@@ -18,8 +22,13 @@ import io.opentelemetry.instrumentation.spring.webmvc.v6_0.SpringWebMvcTelemetry
 import io.opentelemetry.sdk.metrics.data.MetricData
 import io.opentelemetry.sdk.testing.exporter.InMemoryMetricReader
 import org.slf4j.LoggerFactory
+import org.springframework.context.annotation.Profile
+import org.springframework.context.support.StaticApplicationContext
 import org.springframework.http.HttpStatus
+import org.springframework.http.ProblemDetail
 import org.springframework.http.ResponseEntity
+import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter
+import org.springframework.http.converter.json.ProblemDetailJacksonMixin
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.setup.MockMvcBuilders
@@ -27,7 +36,10 @@ import org.springframework.test.web.servlet.setup.StandaloneMockMvcBuilder
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.RestController
+import org.springframework.web.servlet.mvc.method.annotation.ExceptionHandlerExceptionResolver
 import org.springframework.web.servlet.mvc.support.DefaultHandlerExceptionResolver
+import tools.jackson.databind.json.JsonMapper
+import tools.jackson.module.kotlin.KotlinModule
 
 private const val TEST_SERVICE = "test-service"
 
@@ -177,6 +189,44 @@ class RequestTelemetryTest : DescribeSpec({
             duration.histogramData.points.single().count shouldBe 1L
         }
 
+        it("emits error.type equal to the domain code for a 4xx domain failure") {
+            val harness = harnessWithAdvice()
+
+            harness.mockMvc.perform(get("/domain/conflict"))
+
+            val event = events.list.single()
+            event.level shouldBe Level.WARN
+            event.message shouldBe TelemetryAttributes.HTTP_REQUEST_FAILED
+            event.throwableProxy.shouldBeNull()
+            event.mdcPropertyMap[TelemetryAttributes.HTTP_RESPONSE_STATUS_CODE] shouldBe "409"
+            event.mdcPropertyMap[TelemetryAttributes.ERROR_TYPE] shouldBe TelemetryAttributes.CONFLICT
+        }
+
+        it("emits error.type equal to the domain code for a 5xx domain failure, stacktrace-free") {
+            val harness = harnessWithAdvice()
+
+            harness.mockMvc.perform(get("/domain/upstream_error"))
+
+            val event = events.list.single()
+            event.level shouldBe Level.ERROR
+            event.message shouldBe TelemetryAttributes.HTTP_REQUEST_FAILED
+            event.throwableProxy.shouldBeNull()
+            event.mdcPropertyMap[TelemetryAttributes.HTTP_RESPONSE_STATUS_CODE] shouldBe "502"
+            event.mdcPropertyMap[TelemetryAttributes.ERROR_TYPE] shouldBe TelemetryAttributes.UPSTREAM_ERROR
+        }
+
+        it("keeps the exception class name for an unexpected exception handled by the advice") {
+            val harness = harnessWithAdvice()
+
+            harness.mockMvc.perform(get("/unexpected"))
+
+            val event = events.list.single()
+            event.level shouldBe Level.ERROR
+            event.throwableProxy.shouldNotBeNull().className shouldBe "java.lang.IllegalStateException"
+            event.mdcPropertyMap[TelemetryAttributes.HTTP_RESPONSE_STATUS_CODE] shouldBe "500"
+            event.mdcPropertyMap[TelemetryAttributes.ERROR_TYPE] shouldBe "IllegalStateException"
+        }
+
         it("does not expose a /metrics endpoint") {
             val harness = harness()
 
@@ -200,6 +250,33 @@ private fun harness(): Harness {
     return Harness(mockMvc, reader)
 }
 
+private fun harnessWithAdvice(): Harness {
+    val reader = InMemoryMetricReader.create()
+    val sdk = telemetrySdk(reader)
+    val boundary = BoundaryTelemetry()
+    val adviceContext = StaticApplicationContext().apply {
+        registerSingleton("problemDetailsAdvice", ProblemDetailsAdvice::class.java)
+        refresh()
+    }
+    val mapper = JsonMapper.builder()
+        .addModule(KotlinModule.Builder().build())
+        .addMixIn(ProblemDetail::class.java, ProblemDetailJacksonMixin::class.java)
+        .build()
+    val adviceResolver = ExceptionHandlerExceptionResolver().apply {
+        setApplicationContext(adviceContext)
+        setMessageConverters(listOf(JacksonJsonHttpMessageConverter(mapper)))
+        afterPropertiesSet()
+    }
+    val otelFilter = SpringWebMvcTelemetry.create(sdk).createServletFilter()
+    val requestFilter = RequestTelemetryFilter(sdk.meterBuilder(TEST_SERVICE).build())
+    val builder = MockMvcBuilders.standaloneSetup(TelemetryTestController())
+    builder.addFilters<StandaloneMockMvcBuilder>(otelFilter, requestFilter)
+    builder.setHandlerExceptionResolvers(boundary, adviceResolver, DefaultHandlerExceptionResolver())
+    val mockMvc = builder.build()
+    return Harness(mockMvc, reader)
+}
+
+@Profile("standalone-mockmvc")
 @RestController
 private class TelemetryTestController {
 
@@ -211,6 +288,17 @@ private class TelemetryTestController {
 
     @GetMapping("/status/{code}")
     fun status(@PathVariable code: Int) = ResponseEntity.status(HttpStatus.valueOf(code)).build<String>()
+
+    @GetMapping("/domain/{code}")
+    fun domain(@PathVariable code: String): ResponseEntity<String> = throw when (code) {
+        "conflict" -> ConflictException()
+        "resource_not_found" -> ResourceNotFoundException()
+        "upstream_error" -> UpstreamErrorException()
+        else -> IllegalStateException("unexpected-domain-code")
+    }
+
+    @GetMapping("/unexpected")
+    fun unexpected(): ResponseEntity<String> = throw IllegalStateException("boom-unexpected")
 }
 
 private fun Collection<MetricData>.allAttributeKeys(): List<String> = flatMap { metric ->

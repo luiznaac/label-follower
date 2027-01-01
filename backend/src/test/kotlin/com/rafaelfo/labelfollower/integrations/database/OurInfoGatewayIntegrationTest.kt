@@ -8,9 +8,7 @@ import com.rafaelfo.labelfollower.usecases.OurInfoGateway
 import io.kotest.core.annotation.Tags
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.shouldBe
-import org.junit.jupiter.api.Tag
 
-@Tag("integration")
 @Tags("integration")
 @IntegrationTest
 class OurInfoGatewayIntegrationTest : StringSpec({

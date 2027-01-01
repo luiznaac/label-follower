@@ -72,6 +72,7 @@ The backend owns the Spotify integration, the label and track store, and the pla
 - [Spotify app runbook](docs/runbooks/spotify-app.md) — open it when creating the Spotify app, setting the redirect URI or rotating the client secret.
 - [Acceptance runbook](docs/runbooks/acceptance.md) — open it to boot the stack offline (MySQL, Spotify stub, API, SPA) for the dependency-smoke manifest at [`docs/acceptance/dependency-smoke.json`](docs/acceptance/dependency-smoke.json).
 - [Repo page runbook](docs/runbooks/repo-page.md) — open it when the description, topics or social preview need to follow the primary screen.
+- [Decision records](docs/adr/) — open them when a hard-to-reverse choice needs its rationale.
 
 ## Related projects
 

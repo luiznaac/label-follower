@@ -1,3 +1,4 @@
+import { ApiError } from "../api/client.ts";
 import { useConsolidate, useDisconnectSpotify, useSpotifyStatus } from "../api/queries.ts";
 import { SpotifyConnectButton } from "../components/SpotifyConnectButton.tsx";
 
@@ -57,13 +58,22 @@ export function Consolidate() {
               Pronto — confira as playlists novas no seu Spotify.
             </p>
           )}
-          {consolidate.isError && (
-            <p className="text-sm text-red-400">
-              {consolidate.error instanceof Error
-                ? consolidate.error.message
-                : "Falha ao consolidar."}
-            </p>
-          )}
+          {consolidate.isError &&
+            (consolidate.error instanceof ApiError &&
+            consolidate.error.code === "unauthenticated" ? (
+              <div className="space-y-3">
+                <p className="text-sm text-red-400">
+                  Sua conexão com o Spotify expirou. Reconecte para continuar.
+                </p>
+                <SpotifyConnectButton />
+              </div>
+            ) : (
+              <p className="text-sm text-red-400">
+                {consolidate.error instanceof Error
+                  ? consolidate.error.message
+                  : "Falha ao consolidar."}
+              </p>
+            ))}
         </div>
       )}
     </div>
