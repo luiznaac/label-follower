@@ -17,35 +17,30 @@ class SpotifyTrackGateway(
             url = spotifyConfig.apiUri,
             path = "v1/search",
             headers = mapOf("Authorization" to "Bearer ${spotifyAuth.getToken()}"),
-            queryParameters = mapOf(
-                "q" to "isrc:$isrc",
-                "type" to "track",
+            queryParameters = spotifySearchQuery(
+                query = "isrc:$isrc",
+                type = SpotifySearchType.TRACK,
             ),
         ).parsedBody<SearchResponse>()
 
-        return response.tracks.items.firstOrNull()
+        return response.tracks?.items.nonNullElements().firstOrNull()
     }
 
-    fun findTracksById(trackIds: Set<String>): Set<SpotifyTrack> {
-        return trackIds.chunked(MAX_IDS_PER_REQUEST)
-            .flatMap { fetchTracksById(it.toSet()) }
-            .toSet()
-    }
+    fun findTracksById(trackIds: Set<String>): Set<SpotifyTrack> = trackIds.chunked(TRACK_IDS_MAX)
+        .flatMap { fetchTracksById(it.toSet()) }
+        .toSet()
 
-    private fun fetchTracksById(albumIds: Set<String>): Set<SpotifyTrack> {
-        return spotifyHttpClient.get(
-            url = spotifyConfig.apiUri,
-            path = "v1/tracks",
-            headers = mapOf("Authorization" to "Bearer ${spotifyAuth.getToken()}"),
-            queryParameters = mapOf("ids" to albumIds.joinToString(separator = ","))
-        ).parsedBody<TracksResponse>().tracks.toSet()
-    }
-
-    companion object {
-        private const val MAX_IDS_PER_REQUEST = 20
-    }
+    private fun fetchTracksById(trackIds: Set<String>): Set<SpotifyTrack> = spotifyHttpClient.get(
+        url = spotifyConfig.apiUri,
+        path = "v1/tracks",
+        headers = mapOf("Authorization" to "Bearer ${spotifyAuth.getToken()}"),
+        queryParameters = mapOf("ids" to trackIds.joinToString(separator = ","))
+    ).parsedBody<TracksResponse>()
+        .tracks
+        .nonNullElements()
+        .toSet()
 }
 
 private data class TracksResponse(
-    val tracks: List<SpotifyTrack>,
+    val tracks: List<SpotifyTrack?>? = null,
 )

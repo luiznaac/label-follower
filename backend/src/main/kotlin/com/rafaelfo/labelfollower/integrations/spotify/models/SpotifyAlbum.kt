@@ -1,26 +1,42 @@
 package com.rafaelfo.labelfollower.integrations.spotify.models
 
+import com.rafaelfo.labelfollower.integrations.spotify.requiredPayloadField
 import com.rafaelfo.labelfollower.integrations.spotify.responses.TrackItems
 import com.rafaelfo.labelfollower.models.Label
+import com.rafaelfo.labelfollower.usecases.error.UpstreamInvalidPayloadException
 
 data class SpotifyAlbum(
-    val id: String,
-    val name: String,
-    val copyrights: List<SpotifyCopyrights>?,
-    val tracks: TrackItems?,
-    val label: String?,
-    val release_date: String,
+    val id: String? = null,
+    val name: String? = null,
+    val copyrights: List<SpotifyCopyrights?>? = emptyList(),
+    val tracks: TrackItems? = null,
+    val label: String? = null,
+    val release_date: String? = null,
 ) {
 
     fun toLabel() = Label(
-        name = cleanedLabelName(),
-        copyrights = copyrights!!
-            .map { it.text.replace(regex = REGEX_FIRST_4_NUMBERS_FOLLOWED_BY_SPACE, replacement = "") }
+        name = cleanedLabelName(label.requiredPayloadField()),
+        copyrights = copyrights.orEmpty()
+            .mapNotNull { it?.text }
+            .map { it.replace(regex = REGEX_FIRST_4_NUMBERS_FOLLOWED_BY_SPACE, replacement = "") }
             .toSet(),
     )
 
-    private fun cleanedLabelName(): String {
-        var cleanedName = label!!
+    fun requireId(): String = id.requiredPayloadField()
+
+    fun requireReleaseDate(): String = release_date.requiredPayloadField()
+
+    fun requireTrackItems(): List<SpotifyTrack> =
+        tracks?.items?.filterNotNull() ?: throw UpstreamInvalidPayloadException()
+
+    fun requireIdReleaseDateAndTracks(): SpotifyAlbum = also {
+        requireId()
+        requireReleaseDate()
+        requireTrackItems()
+    }
+
+    private fun cleanedLabelName(label: String): String {
+        var cleanedName = label
         WORDS_TO_IGNORE.forEach { cleanedName = cleanedName.replace(it, "", ignoreCase = true) }
         return cleanedName.replace(Regex("\\s+"), " ").trim()
     }

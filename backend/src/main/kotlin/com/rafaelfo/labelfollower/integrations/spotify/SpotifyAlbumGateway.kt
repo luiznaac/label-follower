@@ -12,34 +12,28 @@ class SpotifyAlbumGateway(
     private val spotifyHttpClient: SpotifyHttpClient,
 ) {
 
-    fun findAlbumBy(track: SpotifyTrack): SpotifyAlbum {
-        return spotifyHttpClient.get(
-            url = spotifyConfig.apiUri,
-            path = "v1/albums/${track.album!!.id}",
-            headers = mapOf("Authorization" to "Bearer ${spotifyAuth.getToken()}"),
-        ).parsedBody()
-    }
+    fun findAlbumBy(track: SpotifyTrack): SpotifyAlbum = spotifyHttpClient.get(
+        url = spotifyConfig.apiUri,
+        path = "v1/albums/${track.requireAlbumId()}",
+        headers = mapOf("Authorization" to "Bearer ${spotifyAuth.getToken()}"),
+    ).parsedBody<SpotifyAlbum>().requireIdReleaseDateAndTracks()
 
-    fun findAlbumsById(albumIds: Set<String>): Set<SpotifyAlbum> {
-        return albumIds.chunked(MAX_IDS_PER_REQUEST)
-            .flatMap { fetchAlbumsById(it.toSet()) }
-            .toSet()
-    }
+    fun findAlbumsById(albumIds: Set<String>): Set<SpotifyAlbum> = albumIds.chunked(ALBUM_IDS_MAX)
+        .flatMap { fetchAlbumsById(it.toSet()) }
+        .toSet()
 
-    private fun fetchAlbumsById(albumIds: Set<String>): Set<SpotifyAlbum> {
-        return spotifyHttpClient.get(
-            url = spotifyConfig.apiUri,
-            path = "v1/albums",
-            headers = mapOf("Authorization" to "Bearer ${spotifyAuth.getToken()}"),
-            queryParameters = mapOf("ids" to albumIds.joinToString(separator = ","))
-        ).parsedBody<AlbumsResponse>().albums.toSet()
-    }
-
-    companion object {
-        private const val MAX_IDS_PER_REQUEST = 20
-    }
+    private fun fetchAlbumsById(albumIds: Set<String>): Set<SpotifyAlbum> = spotifyHttpClient.get(
+        url = spotifyConfig.apiUri,
+        path = "v1/albums",
+        headers = mapOf("Authorization" to "Bearer ${spotifyAuth.getToken()}"),
+        queryParameters = mapOf("ids" to albumIds.joinToString(separator = ","))
+    ).parsedBody<AlbumsResponse>()
+        .albums
+        .nonNullElements()
+        .map { it.requireIdReleaseDateAndTracks() }
+        .toSet()
 }
 
 private data class AlbumsResponse(
-    val albums: List<SpotifyAlbum>,
+    val albums: List<SpotifyAlbum?>? = null,
 )
