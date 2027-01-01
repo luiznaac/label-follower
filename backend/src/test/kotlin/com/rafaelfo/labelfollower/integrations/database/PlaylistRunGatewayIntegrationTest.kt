@@ -6,8 +6,8 @@ import com.rafaelfo.labelfollower.models.Label
 import com.rafaelfo.labelfollower.models.PlaylistRunStatus
 import com.rafaelfo.labelfollower.models.PlaylistRunTrack
 import com.rafaelfo.labelfollower.models.Track
-import com.rafaelfo.labelfollower.usecases.OurInfoGateway
 import com.rafaelfo.labelfollower.usecases.PlaylistRunGateway
+import com.rafaelfo.labelfollower.usecases.TrackRecorder
 import com.rafaelfo.labelfollower.usecases.error.ConflictException
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.annotation.Tags
@@ -177,7 +177,7 @@ class PlaylistRunGatewayIntegrationTest : StringSpec({
 
 private suspend fun seedLabel(name: String): Label {
     val label = Label.seed(name)
-    getBean<OurInfoGateway>().saveTracks(tracks = emptySet(), label = label)
+    getBean<TrackRecorder>().record(label, emptySet())
     return label
 }
 
