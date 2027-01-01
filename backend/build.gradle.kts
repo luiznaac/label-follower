@@ -6,9 +6,9 @@ import java.io.File
 import java.util.concurrent.TimeUnit
 
 plugins {
-    id("org.springframework.boot") version "4.2.0"
+    id("org.springframework.boot") version "4.2.1"
     id("io.spring.dependency-management") version "1.1.7"
-    id("io.kotest") version "6.2.7"
+    id("io.kotest") version "6.3.0"
     id("io.gitlab.arturbosch.detekt") version "1.23.8"
     id("com.github.ben-manes.versions") version "0.67.0"
     kotlin("jvm") version "2.5.0"
@@ -41,7 +41,7 @@ val flywayVersion = "12.11.0"
 // OpenTelemetry versions come from the environments/kotlin catalog, not Spring Boot's BOM:
 // the BOM pins an older line whose metrics API predates the explicit-bucket view options and
 // whose instrumentation does not match. Both groups are forced below so they move together.
-val otelVersion = "1.68.0"
+val otelVersion = "1.69.1"
 val otelInstrumentationVersion = "2.34.0-alpha"
 
 // The build version lands on the classpath so the telemetry resource can read service.version
@@ -106,10 +106,10 @@ dependencies {
 
     developmentOnly("org.springframework.boot:spring-boot-devtools")
     testImplementation("org.springframework.boot:spring-boot-starter-test")
-    testImplementation("io.kotest:kotest-assertions-core:6.2.7")
-    testImplementation("io.kotest:kotest-framework-engine-jvm:6.2.7")
-    testImplementation("io.kotest:kotest-extensions-spring:6.2.7")
-    testImplementation("io.kotest:kotest-runner-junit5:6.2.7")
+    testImplementation("io.kotest:kotest-assertions-core:6.3.0")
+    testImplementation("io.kotest:kotest-framework-engine-jvm:6.3.0")
+    testImplementation("io.kotest:kotest-extensions-spring:6.3.0")
+    testImplementation("io.kotest:kotest-runner-junit5:6.3.0")
     testImplementation("io.mockk:mockk:1.14.13")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0")
     testImplementation("org.testcontainers:mysql:1.21.4")
