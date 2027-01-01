@@ -22,7 +22,7 @@ Single Gradle module, `backend/src/main/kotlin/com/rafaelfo/labelfollower/`:
   - `integrations/database/` implements `OurInfoGateway` against MySQL via Exposed (`OurInfoGatewayImpl`, plus its `*Table`/`*Entity` classes — see `config/DatabaseConfig.kt` for the connection and the "Database migrations" section for how the schema itself is managed) and `HealthChecker` for the `mysql-connection` component (`MySqlConnectionHealthCheck`).
   - `integrations/spotify/` implements `ExternalInfoGateway`/`UserInfoGateway` against the real Spotify API (`SpotifyAlbumGateway`, `SpotifyTrackGateway`, `SpotifyLabelGateway`, `SpotifyUserPlaylistGateway`, `SpotifyHttpClient` — the adapter-local retry/status policy, `SpotifyAuth`, plus `models/`/`responses/` for the Spotify JSON shapes).
   - `integrations/httputils/` — the single-attempt OkHttp transport (`RafaHttp`), the shared Jackson mapper/response helpers (`ResponseHelpers`) and the shared client configuration (`OkHttpConfig`).
-- **`models/`** — plain domain data classes, `Label` and `Track`, plus the value types `Isrc` (normalizes and validates ISRC input), `Album`, `ReleaseDate`, `CatalogInterval` and `TrackLookup`.
+- **`models/`** — plain domain data classes, `Label` (with `LabelCanonicalization`, `LabelMembership` and `AcceptedRelease`) and `Track`, plus the value types `Isrc` (normalizes and validates ISRC input), `Album`, `ReleaseDate`, `CatalogInterval` and `TrackLookup`.
 - **`application/`** — `Boot.kt`, the Spring Boot entry point.
 - **`config/`, `profiles/`** — Spring `@Configuration`/`@Profile` setup (`Development.kt`).
 

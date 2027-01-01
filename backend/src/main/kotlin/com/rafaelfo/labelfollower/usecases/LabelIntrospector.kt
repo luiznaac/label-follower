@@ -34,7 +34,7 @@ class LabelIntrospector(
             .toSet()
 
     private fun resolvedLabel(lookup: TrackLookup): Label =
-        ourInfoGateway.getLabelBy(lookup.label.name)?.run {
+        ourInfoGateway.getLabelBy(lookup.label.canonicalName)?.run {
             copy(copyrights = copyrights + lookup.label.copyrights)
         } ?: lookup.label
 }

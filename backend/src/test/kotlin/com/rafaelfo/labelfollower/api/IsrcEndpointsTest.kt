@@ -35,7 +35,7 @@ class IsrcEndpointsTest : DescribeSpec({
         val labelIntrospector = mockk<LabelIntrospector>()
         val harness = harness(trackFinder, labelIntrospector)
         val track = Track(name = "Track 1", isrc = CANONICAL_ISRC, spotifyId = "spotify-1")
-        val lookup = TrackLookup(track = track, label = Label(name = "Label 1", copyrights = emptySet()))
+        val lookup = TrackLookup(track = track, label = Label.seed("Label 1"))
 
         beforeTest {
             every { trackFinder.findBy(any<String>()) } returns track

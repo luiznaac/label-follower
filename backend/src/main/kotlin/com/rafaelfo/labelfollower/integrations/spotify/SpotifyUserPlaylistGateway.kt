@@ -22,7 +22,7 @@ class SpotifyUserPlaylistGateway(
             url = "${spotifyConfig.apiUri}/v1/me/playlists",
             headers = mapOf("Authorization" to "Bearer $userToken"),
             body = mapOf(
-                "name" to "${clock.instant()}-${label.name}",
+                "name" to "${clock.instant()}-${label.displayName}",
             ),
         ).parsedBody<SpotifyCreatePlaylistResponse>().id.requiredPayloadField()
 
