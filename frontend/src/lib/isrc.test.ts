@@ -19,6 +19,17 @@ describe("normalizeIsrc", () => {
   it("leaves an already canonical value untouched", () => {
     expect(normalizeIsrc("USRC11700001")).toBe("USRC11700001");
   });
+
+  it("trims surrounding whitespace", () => {
+    expect(normalizeIsrc("  us-rc1-17-00001  ")).toBe("USRC11700001");
+  });
+
+  it("strips an optional leading ISRC label", () => {
+    expect(normalizeIsrc("ISRC US-RC1-17-00001")).toBe("USRC11700001");
+    expect(normalizeIsrc("ISRC: US-RC1-17-00001")).toBe("USRC11700001");
+    expect(normalizeIsrc("ISRC-US-RC1-17-00001")).toBe("USRC11700001");
+    expect(normalizeIsrc("isrc:us-rc1-17-00001")).toBe("USRC11700001");
+  });
 });
 
 describe("isValidIsrc", () => {
@@ -29,6 +40,12 @@ describe("isValidIsrc", () => {
   it("accepts hyphenated and lower-case input", () => {
     expect(isValidIsrc("US-RC1-17-00001")).toBe(true);
     expect(isValidIsrc("us-rc1-17-00001")).toBe(true);
+  });
+
+  it("accepts trimmed and prefixed input", () => {
+    expect(isValidIsrc("  ISRC US-RC1-17-00001  ")).toBe(true);
+    expect(isValidIsrc("ISRC:US-RC1-17-00001")).toBe(true);
+    expect(isValidIsrc("ISRC-us-rc1-17-00001")).toBe(true);
   });
 
   it("rejects a wrong length", () => {

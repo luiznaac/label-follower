@@ -40,7 +40,7 @@ Module → key files → seam index for the `frontend/` lane, plus the app entry
 **Files**: `frontend/src/lib/isrc.ts`, `lib/isrc.test.ts`, `lib/problem.ts`, `lib/problem.test.ts`, `lib/spotifyAuth.ts`
 **Seam(s)**:
 
-- **ISRC rule** (`lib/isrc.ts`) — `ISRC_RE` (`^[A-Z]{2}[A-Z0-9]{3}\d{7}$`), `normalizeIsrc` (strip spaces/hyphens, uppercase) and `isValidIsrc`; the single validation used by both the input and the query hooks, pinned by `isrc.test.ts`.
+- **ISRC rule** (`lib/isrc.ts`) — `ISRC_RE` (`^[A-Z]{2}[A-Z0-9]{3}[0-9]{7}$`), `normalizeIsrc` (trim, strip an optional leading `ISRC` label, strip spaces/hyphens, uppercase) and `isValidIsrc`; the single validation used by both the input and the query hooks, pinned by `isrc.test.ts` and kept aligned with the backend `Isrc` value type.
 - **ProblemDetail parser** (`lib/problem.ts`) — `parseProblem` extracts the bounded `code` and the `detail ?? title ?? statusText` message from a ProblemDetail body; pinned by `problem.test.ts` and consumed by the fetch adapter.
 - **Spotify redirect** (`lib/spotifyAuth.ts`) — `SPOTIFY_REDIRECT_URI` (exact-match loopback) and `beginSpotifyLogin()` build the consent URL; the returned code is exchanged **server-side** through `useExchangeSpotifyCode`. No token is stored in the browser.
 
