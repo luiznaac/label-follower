@@ -123,7 +123,7 @@ class SpotifyContractTest : StringSpec({
             harness.enqueueJson(bulkAlbumsBody(albumPayload(tracks = null)))
 
             shouldThrow<UpstreamInvalidPayloadException> {
-                harness.gateway.getAlbumsFrom(requestedLabel, WIDE_INTERVAL)
+                harness.gateway.searchAlbums(requestedLabel, WIDE_INTERVAL)
             }
         }
     }
@@ -134,7 +134,7 @@ class SpotifyContractTest : StringSpec({
             harness.enqueueJson(bulkAlbumsBody(albumPayload(releaseDate = null)))
 
             shouldThrow<UpstreamInvalidPayloadException> {
-                harness.gateway.getAlbumsFrom(requestedLabel, WIDE_INTERVAL)
+                harness.gateway.searchAlbums(requestedLabel, WIDE_INTERVAL)
             }
         }
         withHarness { harness ->
@@ -142,7 +142,7 @@ class SpotifyContractTest : StringSpec({
             harness.enqueueJson(bulkAlbumsBody(albumPayload(releaseDate = " ")))
 
             shouldThrow<UpstreamInvalidPayloadException> {
-                harness.gateway.getAlbumsFrom(requestedLabel, WIDE_INTERVAL)
+                harness.gateway.searchAlbums(requestedLabel, WIDE_INTERVAL)
             }
         }
     }
@@ -153,7 +153,7 @@ class SpotifyContractTest : StringSpec({
             harness.enqueueJson(bulkAlbumsBody(albumPayload(id = null)))
 
             shouldThrow<UpstreamInvalidPayloadException> {
-                harness.gateway.getAlbumsFrom(requestedLabel, WIDE_INTERVAL)
+                harness.gateway.searchAlbums(requestedLabel, WIDE_INTERVAL)
             }
         }
         withHarness { harness ->
@@ -161,7 +161,7 @@ class SpotifyContractTest : StringSpec({
             harness.enqueueJson(bulkAlbumsBody(albumPayload(id = " ")))
 
             shouldThrow<UpstreamInvalidPayloadException> {
-                harness.gateway.getAlbumsFrom(requestedLabel, WIDE_INTERVAL)
+                harness.gateway.searchAlbums(requestedLabel, WIDE_INTERVAL)
             }
         }
     }
@@ -172,7 +172,7 @@ class SpotifyContractTest : StringSpec({
             harness.enqueueJson(bulkAlbumsBody(albumPayload(albumType = null)))
 
             shouldThrow<UpstreamInvalidPayloadException> {
-                harness.gateway.getAlbumsFrom(requestedLabel, WIDE_INTERVAL)
+                harness.gateway.searchAlbums(requestedLabel, WIDE_INTERVAL)
             }
         }
         withHarness { harness ->
@@ -180,7 +180,7 @@ class SpotifyContractTest : StringSpec({
             harness.enqueueJson(bulkAlbumsBody(albumPayload(albumType = " ")))
 
             shouldThrow<UpstreamInvalidPayloadException> {
-                harness.gateway.getAlbumsFrom(requestedLabel, WIDE_INTERVAL)
+                harness.gateway.searchAlbums(requestedLabel, WIDE_INTERVAL)
             }
         }
     }
@@ -455,19 +455,58 @@ class SpotifyContractTest : StringSpec({
         }
     }
 
+    "label search runs over every raw alias and display string" {
+        withHarness { harness ->
+            val label = Label.seed("Monstercat", ownerKeys = setOf("monstercat"))
+                .copy(aliases = setOf("Monstercat", "Monstercat Records", "MC"))
+            repeat(3) { harness.enqueueJson(searchAlbumBody(emptyList())) }
+
+            harness.labelGateway.findAlbumsBy(label) shouldBe emptySet()
+
+            val queries = List(3) { requestUrl(harness.server.takeRequest()).queryParameter("q") }
+            queries shouldBe listOf(
+                "label:\"Monstercat\"",
+                "label:\"MC\"",
+                "label:\"Monstercat Records\"",
+            )
+        }
+    }
+
+    "artist albums page through Get Artist's Albums with the release groups included" {
+        withHarness { harness ->
+            val total = 51
+            harness.enqueueJson(artistAlbumsBody(offset = 0, limit = 50, total = total))
+            harness.enqueueJson(artistAlbumsBody(offset = 50, limit = 50, total = total))
+
+            harness.artistGateway.findAlbumsByArtist("artist-1").size shouldBe 51
+
+            val first = harness.server.takeRequest()
+            val second = harness.server.takeRequest()
+            requestUrl(first).encodedPath shouldBe "/v1/artists/artist-1/albums"
+            requestUrl(first).queryParameter("include_groups") shouldBe "album,single,compilation"
+            requestUrl(first).queryParameter("limit") shouldBe "50"
+            requestUrl(first).queryParameter("offset") shouldBe "0"
+            requestUrl(second).queryParameter("offset") shouldBe "50"
+        }
+    }
+
     "filters null slots from bulk album and track responses" {
         withHarness { harness ->
             harness.enqueueJson(searchAlbumBody(listOf(searchAlbumPayload())))
             harness.enqueueJson(bulkAlbumsBody(albumPayload(), null))
             harness.enqueueJson(bulkTracksBody(trackPayload(), null))
 
-            harness.gateway.getAlbumsFrom(requestedLabel, WIDE_INTERVAL) shouldBe setOf(
+            harness.gateway.searchAlbums(requestedLabel, WIDE_INTERVAL) shouldBe setOf(
                 Album(
                     albumId = "album-1",
                     name = "Album 1",
                     releaseDate = ReleaseDate.parse("2023-06-01"),
                     albumType = "album",
                     tracks = setOf(Track(name = "Track 1", isrc = ISRC, spotifyId = "track-1")),
+                    reportedLabel = "Label 1",
+                    ownerKeys = setOf("label 1"),
+                    artistIds = setOf("artist-1"),
+                    artistNames = listOf("Artist 1"),
                 ),
             )
         }
@@ -501,7 +540,8 @@ private class ContractHarness : AutoCloseable {
     val albumGateway = SpotifyAlbumGateway(spotifyAuth, config, spotifyHttpClient)
     val trackGateway = SpotifyTrackGateway(spotifyAuth, config, spotifyHttpClient)
     val labelGateway = SpotifyLabelGateway(spotifyAuth, config, spotifyHttpClient)
-    val gateway = SpotifyGateway(trackGateway, albumGateway, labelGateway)
+    val artistGateway = SpotifyArtistGateway(spotifyAuth, config, spotifyHttpClient)
+    val gateway = SpotifyGateway(trackGateway, albumGateway, labelGateway, artistGateway)
     val playlistGateway = SpotifyUserPlaylistGateway(config, spotifyUserAuth, spotifyHttpClient, clock)
 
     init {
@@ -640,4 +680,21 @@ private fun albumPayload(
     if (releaseDate != null) put("release_date", releaseDate)
     if (albumType != null) put("album_type", albumType)
     if (tracks != null) put("tracks", mapOf("items" to tracks))
+}
+
+private fun artistAlbumsBody(offset: Int, limit: Int, total: Int): String {
+    val items = (offset until minOf(offset + limit, total)).map { index ->
+        mapOf(
+            "id" to "artist-album-$index",
+            "name" to "Artist Album $index",
+            "release_date" to "2023-06-01",
+            "album_type" to "album",
+        )
+    }
+    return mapOf(
+        "items" to items,
+        "limit" to limit,
+        "offset" to offset,
+        "total" to total,
+    ).toJson()
 }

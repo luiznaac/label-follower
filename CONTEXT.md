@@ -49,7 +49,7 @@ One label's playlist build, kept from its start so a retry can resume it.
 _Avoid_: job, batch
 
 **Candidate**:
-An album whose ℗ owner matched a label signature but whose label string did not prove the signature, pending confirmation.
+An album surfaced by a label's discovery sources — an ℗ owner match, the accepted artist roster or a label search — whose label string did not prove the label signature, pending confirmation.
 _Avoid_: match, suggestion
 
 **Followed label**:

@@ -1,0 +1,121 @@
+package com.rafaelfo.labelfollower.integrations.database
+
+import com.rafaelfo.labelfollower.integration.IntegrationTest
+import com.rafaelfo.labelfollower.integration.getBean
+import com.rafaelfo.labelfollower.models.CandidateEvidence
+import com.rafaelfo.labelfollower.models.CandidateStatus
+import com.rafaelfo.labelfollower.models.CandidateTriggerSource
+import com.rafaelfo.labelfollower.models.Label
+import com.rafaelfo.labelfollower.usecases.OurInfoGateway
+import com.rafaelfo.labelfollower.usecases.error.ConflictException
+import com.rafaelfo.labelfollower.usecases.error.InvalidArgumentException
+import com.rafaelfo.labelfollower.usecases.error.ResourceNotFoundException
+import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.core.annotation.Tags
+import io.kotest.core.spec.style.StringSpec
+import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
+
+@Tags("integration")
+@IntegrationTest
+class LabelCandidateIntegrationTest : StringSpec({
+
+    val label = Label.seed("Monstercat", ownerKeys = setOf("monstercat"))
+    val evidence = CandidateEvidence(
+        spotifyAlbumId = "album-1",
+        spotifyTrackId = "track-1",
+        albumName = "Uncaged Vol. 1",
+        artists = "Artist A, Artist B",
+        releaseDate = "2026-12-01",
+        trackName = "Surface",
+        reportedLabel = "Different Label",
+        ownerKeys = setOf("monstercat", "second owner"),
+        triggerSource = CandidateTriggerSource.OWNER,
+    )
+
+    "persists a candidate with its evidence, snapshot fields and owner set through real MySQL" {
+        val gateway = getBean<OurInfoGateway>()
+        gateway.saveLabel(label)
+
+        val candidate = gateway.recordCandidate(label, evidence)
+
+        candidate.labelCanonicalName shouldBe "monstercat"
+        candidate.labelDisplayName shouldBe "Monstercat"
+        candidate.evidence shouldBe evidence
+        candidate.status shouldBe CandidateStatus.PENDING
+        gateway.getCandidate(candidate.id) shouldBe candidate
+        gateway.getCandidates() shouldBe listOf(candidate)
+        gateway.getCandidates(CandidateStatus.PENDING) shouldBe listOf(candidate)
+        gateway.getCandidates(CandidateStatus.ACCEPTED) shouldBe emptyList()
+    }
+
+    "deduplicates candidates by label and spotify album id" {
+        val gateway = getBean<OurInfoGateway>()
+        val otherLabel = Label.seed("Hospital Records", ownerKeys = setOf("hospital records"))
+        gateway.saveLabel(label)
+        gateway.saveLabel(otherLabel)
+
+        val first = gateway.recordCandidate(label, evidence)
+        val rediscovered = gateway.recordCandidate(
+            label,
+            evidence.copy(
+                albumName = "Changed Name",
+                triggerSource = CandidateTriggerSource.SEARCH,
+            ),
+        )
+        val otherLabelCandidate = gateway.recordCandidate(otherLabel, evidence)
+
+        rediscovered shouldBe first
+        rediscovered.evidence shouldBe evidence
+        otherLabelCandidate.id shouldNotBe first.id
+        gateway.getCandidates() shouldBe listOf(first, otherLabelCandidate)
+    }
+
+    "a rejected candidate stays rejected on rediscovery" {
+        val gateway = getBean<OurInfoGateway>()
+        gateway.saveLabel(label)
+        val candidate = gateway.recordCandidate(label, evidence)
+
+        val rejected = gateway.decideCandidate(candidate.id, CandidateStatus.REJECTED)
+
+        rejected.status shouldBe CandidateStatus.REJECTED
+        gateway.recordCandidate(label, evidence.copy(albumName = "Rediscovered")) shouldBe rejected
+        gateway.getCandidates(CandidateStatus.REJECTED) shouldBe listOf(rejected)
+        gateway.getCandidates(CandidateStatus.PENDING) shouldBe emptyList()
+    }
+
+    "a decided candidate is immutable" {
+        val gateway = getBean<OurInfoGateway>()
+        gateway.saveLabel(label)
+        val candidate = gateway.recordCandidate(label, evidence)
+
+        val accepted = gateway.decideCandidate(candidate.id, CandidateStatus.ACCEPTED)
+
+        accepted.status shouldBe CandidateStatus.ACCEPTED
+        shouldThrow<ConflictException> {
+            gateway.decideCandidate(candidate.id, CandidateStatus.REJECTED)
+        }
+        gateway.recordCandidate(label, evidence.copy(trackName = "Another Track")) shouldBe accepted
+        gateway.getCandidate(candidate.id) shouldBe accepted
+    }
+
+    "a candidate cannot be decided back to pending" {
+        val gateway = getBean<OurInfoGateway>()
+        gateway.saveLabel(label)
+        val candidate = gateway.recordCandidate(label, evidence)
+
+        shouldThrow<InvalidArgumentException> {
+            gateway.decideCandidate(candidate.id, CandidateStatus.PENDING)
+        }
+        gateway.getCandidate(candidate.id)?.status shouldBe CandidateStatus.PENDING
+    }
+
+    "an unknown candidate cannot be read or decided" {
+        val gateway = getBean<OurInfoGateway>()
+
+        gateway.getCandidate(999) shouldBe null
+        shouldThrow<ResourceNotFoundException> {
+            gateway.decideCandidate(999, CandidateStatus.ACCEPTED)
+        }
+    }
+})

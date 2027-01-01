@@ -555,3 +555,44 @@ test("the HTTP layer serves the same handler over a real socket", async () => {
     await new Promise((resolve) => server.close(resolve));
   }
 });
+
+test("artist albums lists albums credited to the artist and paginates", () => {
+  const stub = createStub();
+  const first = call(stub, "GET", "/v1/artists/artist-fixture/albums?limit=2&offset=0", {
+    headers: BEARER,
+  });
+  assert.equal(first.status, 200);
+  assert.equal(first.json.total, 4);
+  assert.equal(first.json.limit, 2);
+  assert.equal(first.json.offset, 0);
+  assert.equal(first.json.items.length, 2);
+
+  const second = call(stub, "GET", "/v1/artists/artist-fixture/albums?limit=2&offset=2", {
+    headers: BEARER,
+  });
+  assert.equal(second.status, 200);
+  assert.equal(second.json.items.length, 2);
+  const ids = new Set([...first.json.items, ...second.json.items].map((album) => album.id));
+  assert.equal(ids.size, 4);
+
+  const unknown = call(stub, "GET", "/v1/artists/unknown/albums", { headers: BEARER });
+  assert.equal(unknown.status, 200);
+  assert.equal(unknown.json.total, 0);
+  assert.deepEqual(unknown.json.items, []);
+});
+
+test("artist albums validates its paging parameters", () => {
+  const stub = createStub();
+  const badLimit = call(stub, "GET", "/v1/artists/artist-fixture/albums?limit=0", {
+    headers: BEARER,
+  });
+  assert.equal(badLimit.status, 400);
+  const tooMany = call(stub, "GET", "/v1/artists/artist-fixture/albums?limit=51", {
+    headers: BEARER,
+  });
+  assert.equal(tooMany.status, 400);
+  const badOffset = call(stub, "GET", "/v1/artists/artist-fixture/albums?offset=-1", {
+    headers: BEARER,
+  });
+  assert.equal(badOffset.status, 400);
+});

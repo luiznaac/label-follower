@@ -28,7 +28,8 @@ class SpotifyGatewayTest : StringSpec({
     val spotifyTrackGateway = mockk<SpotifyTrackGateway>()
     val spotifyAlbumGateway = mockk<SpotifyAlbumGateway>()
     val spotifyLabelGateway = mockk<SpotifyLabelGateway>()
-    val gateway = SpotifyGateway(spotifyTrackGateway, spotifyAlbumGateway, spotifyLabelGateway)
+    val spotifyArtistGateway = mockk<SpotifyArtistGateway>()
+    val gateway = SpotifyGateway(spotifyTrackGateway, spotifyAlbumGateway, spotifyLabelGateway, spotifyArtistGateway)
     val requestedLabel = Label.seed("Label 1")
     val interval = CatalogInterval(
         since = Instant.parse("2021-11-01T00:00:00Z"),
@@ -36,7 +37,7 @@ class SpotifyGatewayTest : StringSpec({
     )
 
     afterEach {
-        clearMocks(spotifyTrackGateway, spotifyAlbumGateway, spotifyLabelGateway)
+        clearMocks(spotifyTrackGateway, spotifyAlbumGateway, spotifyLabelGateway, spotifyArtistGateway)
     }
 
     "should return releases with album metadata and tracks inside the interval" {
@@ -54,13 +55,17 @@ class SpotifyGatewayTest : StringSpec({
         every { spotifyAlbumGateway.findAlbumsById(setOf("album-1")) } returns setOf(album)
         every { spotifyTrackGateway.findTracksById(setOf("track-1")) } returns setOf(track)
 
-        gateway.getAlbumsFrom(requestedLabel, interval) shouldBe setOf(
+        gateway.searchAlbums(requestedLabel, interval) shouldBe setOf(
             Album(
                 albumId = "album-1",
                 name = "Album album-1",
                 releaseDate = ReleaseDate("2021-11-15", ReleaseDatePrecision.DAY),
                 albumType = "single",
                 tracks = setOf(track.toTrack()),
+                reportedLabel = "Label 1",
+                ownerKeys = setOf("label 1"),
+                artistIds = setOf("artist-track-1"),
+                artistNames = listOf("Artist track-1"),
             ),
         )
         verify(exactly = 1) {
@@ -117,7 +122,7 @@ class SpotifyGatewayTest : StringSpec({
             track5,
         )
 
-        val releases = gateway.getAlbumsFrom(requestedLabel, interval)
+        val releases = gateway.searchAlbums(requestedLabel, interval)
 
         releases.map { it.albumId } shouldBe setOf("album-2", "album-3", "album-5")
         releases.flatMap { it.tracks } shouldBe setOf(
@@ -157,7 +162,7 @@ class SpotifyGatewayTest : StringSpec({
             spotifyTrackGateway.findTracksById(setOf("track-month"))
         } returns setOf(spotifyTrack(id = "track-month"))
 
-        val releases = gateway.getAlbumsFrom(requestedLabel, monthOnlyInterval)
+        val releases = gateway.searchAlbums(requestedLabel, monthOnlyInterval)
 
         releases.map { it.albumId } shouldBe setOf("album-month")
     }
@@ -171,7 +176,7 @@ class SpotifyGatewayTest : StringSpec({
         every { spotifyAlbumGateway.findAlbumsById(setOf("album-1")) } returns setOf(album)
 
         shouldThrow<DateTimeParseException> {
-            gateway.getAlbumsFrom(requestedLabel, interval)
+            gateway.searchAlbums(requestedLabel, interval)
         }
     }
 
@@ -184,64 +189,80 @@ class SpotifyGatewayTest : StringSpec({
         every { spotifyAlbumGateway.findAlbumsById(setOf("album-1")) } returns setOf(album)
 
         shouldThrow<DateTimeParseException> {
-            gateway.getAlbumsFrom(requestedLabel, interval)
+            gateway.searchAlbums(requestedLabel, interval)
         }
     }
 
-    "admits only albums whose reported label exactly matches an accepted alias" {
-        val requested = Label.seed("Label 1")
-        val matchingTrack = spotifyTrack(id = "track-1")
-        val matching = spotifyAlbum(
-            id = "album-1",
+    "searchAlbums returns every in-window album with its signature evidence" {
+        val candidate = spotifyAlbum(
+            id = "album-other",
             releaseDate = "2021-11-15",
-            tracks = listOf(matchingTrack),
-        )
-        val otherName = spotifyAlbum(
-            id = "album-2",
-            releaseDate = "2021-11-15",
-            label = "Label 2",
-            tracks = listOf(spotifyTrack(id = "track-2")),
-        )
-        val fuzzyName = spotifyAlbum(
-            id = "album-3",
-            releaseDate = "2021-11-15",
-            label = "Label 1 Music",
-            tracks = listOf(spotifyTrack(id = "track-3")),
-        )
-        val ownerOnly = spotifyAlbum(
-            id = "album-4",
-            releaseDate = "2021-11-15",
-            label = "Label 2",
-            copyrights = listOf(SpotifyCopyrights(text = "℗ 2021 Label 1", type = "P")),
-            tracks = listOf(spotifyTrack(id = "track-4")),
-        )
-        val otherOwner = spotifyAlbum(
-            id = "album-5",
-            releaseDate = "2021-11-15",
-            copyrights = listOf(SpotifyCopyrights(text = "℗ 2021 Somewhere Else", type = "P")),
-            tracks = listOf(spotifyTrack(id = "track-5")),
+            label = "Other Label",
+            artists = listOf(SpotifyArtist(id = "artist-a", name = "Artist A")),
+            copyrights = listOf(
+                SpotifyCopyrights(text = "℗ 2021 Label 1", type = "P"),
+                SpotifyCopyrights(text = "© 2021 Label 1 Publishing", type = "C"),
+            ),
+            tracks = listOf(spotifyTrack(id = "track-1")),
         )
 
-        every { spotifyLabelGateway.findAlbumsBy(requested) } returns setOf(
-            spotifyAlbum(id = "album-1", releaseDate = "2021-11-15"),
-            spotifyAlbum(id = "album-2", releaseDate = "2021-11-15"),
-            spotifyAlbum(id = "album-3", releaseDate = "2021-11-15"),
-            spotifyAlbum(id = "album-4", releaseDate = "2021-11-15"),
-            spotifyAlbum(id = "album-5", releaseDate = "2021-11-15"),
+        every { spotifyLabelGateway.findAlbumsBy(requestedLabel) } returns setOf(
+            spotifyAlbum(id = "album-other", releaseDate = "2021-11-15", label = "Other Label"),
+        )
+        every { spotifyAlbumGateway.findAlbumsById(setOf("album-other")) } returns setOf(candidate)
+        every { spotifyTrackGateway.findTracksById(setOf("track-1")) } returns setOf(
+            spotifyTrack(id = "track-1"),
+        )
+
+        gateway.searchAlbums(requestedLabel, interval) shouldBe setOf(
+            Album(
+                albumId = "album-other",
+                name = "Album album-other",
+                releaseDate = ReleaseDate("2021-11-15", ReleaseDatePrecision.DAY),
+                albumType = "album",
+                tracks = setOf(spotifyTrack(id = "track-1").toTrack()),
+                reportedLabel = "Other Label",
+                ownerKeys = setOf("label 1"),
+                artistIds = setOf("artist-a", "artist-track-1"),
+                artistNames = listOf("Artist A", "Artist track-1"),
+            ),
+        )
+    }
+
+    "polls artist roster albums through Get Artist's Albums and keeps the in-window ones" {
+        every { spotifyArtistGateway.findAlbumsByArtist("artist-1") } returns setOf(
+            simplifiedAlbum(id = "album-in", releaseDate = "2021-11-15"),
+            simplifiedAlbum(id = "album-out", releaseDate = "2021-10-15"),
+        )
+        every { spotifyArtistGateway.findAlbumsByArtist("artist-2") } returns setOf(
+            simplifiedAlbum(id = "album-in-2", releaseDate = "2021-11"),
         )
         every {
-            spotifyAlbumGateway.findAlbumsById(
-                setOf("album-1", "album-2", "album-3", "album-4", "album-5"),
-            )
-        } returns setOf(matching, otherName, fuzzyName, ownerOnly, otherOwner)
+            spotifyAlbumGateway.findAlbumsById(setOf("album-in", "album-in-2"))
+        } returns setOf(
+            spotifyAlbum(
+                id = "album-in",
+                releaseDate = "2021-11-15",
+                tracks = listOf(spotifyTrack(id = "track-in")),
+            ),
+            spotifyAlbum(
+                id = "album-in-2",
+                releaseDate = "2021-11",
+                tracks = listOf(spotifyTrack(id = "track-in-2")),
+            ),
+        )
         every {
-            spotifyTrackGateway.findTracksById(setOf("track-1", "track-5"))
-        } returns setOf(matchingTrack, spotifyTrack(id = "track-5"))
+            spotifyTrackGateway.findTracksById(setOf("track-in", "track-in-2"))
+        } returns setOf(spotifyTrack(id = "track-in"), spotifyTrack(id = "track-in-2"))
 
-        gateway.getAlbumsFrom(requested, interval).map { it.albumId } shouldBe
-            setOf("album-1", "album-5")
+        gateway.getAlbumsByArtists(setOf("artist-1", "artist-2"), interval)
+            .map { it.albumId } shouldBe setOf("album-in", "album-in-2")
 
-        verify(exactly = 1) { spotifyTrackGateway.findTracksById(setOf("track-1", "track-5")) }
+        verify(exactly = 1) {
+            spotifyArtistGateway.findAlbumsByArtist("artist-1")
+            spotifyArtistGateway.findAlbumsByArtist("artist-2")
+            spotifyAlbumGateway.findAlbumsById(setOf("album-in", "album-in-2"))
+        }
     }
 
     "should find tracks once with deduplicated ids and collapse duplicated tracks" {
@@ -266,7 +287,7 @@ class SpotifyGatewayTest : StringSpec({
             spotifyTrackGateway.findTracksById(setOf("track-1", "track-2"))
         } returns setOf(track1, track2)
 
-        gateway.getAlbumsFrom(requestedLabel, interval)
+        gateway.searchAlbums(requestedLabel, interval)
             .flatMap { it.tracks }.toSet() shouldBe setOf(track1.toTrack(), track2.toTrack())
 
         verify(exactly = 1) { spotifyTrackGateway.findTracksById(setOf("track-1", "track-2")) }
@@ -331,6 +352,16 @@ private fun spotifyTrack(
     artists = setOf(SpotifyArtist(id = "artist-$id", name = "Artist $id")),
     album = null,
     external_ids = SpotifyExternalIds(isrc = isrc),
+)
+
+private fun simplifiedAlbum(
+    id: String,
+    releaseDate: String,
+) = SpotifyAlbum(
+    id = id,
+    name = "Album $id",
+    release_date = releaseDate,
+    album_type = "album",
 )
 
 private fun spotifyAlbum(

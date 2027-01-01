@@ -86,3 +86,53 @@ class LabelCopyrightEntity(id: EntityID<Int>) : IntEntity(id) {
     var copyrightText by LabelCopyrightTable.copyrightText
     var createdAt by LabelCopyrightTable.createdAt
 }
+
+object LabelCandidateTable : IntIdTable("label_candidate") {
+    val label = reference("label_id", LabelTable)
+    val spotifyAlbumId = varchar("spotify_album_id", 64)
+    val spotifyTrackId = varchar("spotify_track_id", 64).nullable()
+    val albumName = varchar("album_name", 255)
+    val trackName = varchar("track_name", 255).nullable()
+    val artists = varchar("artists", 512)
+    val releaseDate = varchar("release_date", 10)
+    val reportedLabel = varchar("reported_label", 255)
+    val triggerSource = varchar("trigger_source", 16)
+    val status = varchar("status", 16)
+    val createdAt = datetime("created_at")
+    val updatedAt = datetime("updated_at")
+
+    init { uniqueIndex(label, spotifyAlbumId) }
+}
+
+class LabelCandidateEntity(id: EntityID<Int>) : IntEntity(id) {
+    companion object : IntEntityClass<LabelCandidateEntity>(LabelCandidateTable)
+
+    var label by LabelEntity referencedOn LabelCandidateTable.label
+    var spotifyAlbumId by LabelCandidateTable.spotifyAlbumId
+    var spotifyTrackId by LabelCandidateTable.spotifyTrackId
+    var albumName by LabelCandidateTable.albumName
+    var trackName by LabelCandidateTable.trackName
+    var artists by LabelCandidateTable.artists
+    var releaseDate by LabelCandidateTable.releaseDate
+    var reportedLabel by LabelCandidateTable.reportedLabel
+    var triggerSource by LabelCandidateTable.triggerSource
+    var status by LabelCandidateTable.status
+    var createdAt by LabelCandidateTable.createdAt
+    var updatedAt by LabelCandidateTable.updatedAt
+}
+
+object LabelCandidateOwnerTable : IntIdTable("label_candidate_owner") {
+    val candidate = reference("candidate_id", LabelCandidateTable)
+    val ownerKey = varchar("owner_key", 255)
+    val createdAt = datetime("created_at")
+
+    init { uniqueIndex(candidate, ownerKey) }
+}
+
+class LabelCandidateOwnerEntity(id: EntityID<Int>) : IntEntity(id) {
+    companion object : IntEntityClass<LabelCandidateOwnerEntity>(LabelCandidateOwnerTable)
+
+    var candidate by LabelCandidateEntity referencedOn LabelCandidateOwnerTable.candidate
+    var ownerKey by LabelCandidateOwnerTable.ownerKey
+    var createdAt by LabelCandidateOwnerTable.createdAt
+}
