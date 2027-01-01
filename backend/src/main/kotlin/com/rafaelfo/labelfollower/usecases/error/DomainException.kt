@@ -1,0 +1,32 @@
+package com.rafaelfo.labelfollower.usecases.error
+
+import com.rafaelfo.labelfollower.usecases.telemetry.TelemetryAttributes
+
+sealed class DomainException(
+    val code: String,
+    cause: Throwable? = null,
+) : RuntimeException(code, cause)
+
+class ResourceNotFoundException(cause: Throwable? = null) :
+    DomainException(TelemetryAttributes.RESOURCE_NOT_FOUND, cause)
+
+class InvalidArgumentException(cause: Throwable? = null) :
+    DomainException(TelemetryAttributes.INVALID_ARGUMENT, cause)
+
+class UnauthenticatedException(cause: Throwable? = null) :
+    DomainException(TelemetryAttributes.UNAUTHENTICATED, cause)
+
+class PermissionDeniedException(cause: Throwable? = null) :
+    DomainException(TelemetryAttributes.PERMISSION_DENIED, cause)
+
+class ConflictException(cause: Throwable? = null) :
+    DomainException(TelemetryAttributes.CONFLICT, cause)
+
+class UpstreamErrorException(cause: Throwable? = null) :
+    DomainException(TelemetryAttributes.UPSTREAM_ERROR, cause)
+
+class UpstreamInvalidPayloadException(cause: Throwable? = null) :
+    DomainException(TelemetryAttributes.UPSTREAM_INVALID_PAYLOAD, cause)
+
+class PartialFailureException(cause: Throwable? = null) :
+    DomainException(TelemetryAttributes.PARTIAL_FAILURE, cause)

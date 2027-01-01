@@ -1,0 +1,66 @@
+package com.rafaelfo.labelfollower.api
+
+import com.rafaelfo.labelfollower.usecases.error.DomainException
+import jakarta.servlet.http.HttpServletRequest
+import org.springframework.http.HttpHeaders
+import org.springframework.http.HttpStatusCode
+import org.springframework.http.MediaType
+import org.springframework.http.ProblemDetail
+import org.springframework.http.ResponseEntity
+import org.springframework.web.bind.annotation.ExceptionHandler
+import org.springframework.web.bind.annotation.RestControllerAdvice
+import org.springframework.web.context.request.ServletWebRequest
+import org.springframework.web.context.request.WebRequest
+import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler
+import java.net.URI
+
+private const val TYPE_ABOUT_BLANK = "about:blank"
+private const val CODE_EXTENSION = "code"
+
+@RestControllerAdvice
+class ProblemDetailsAdvice : ResponseEntityExceptionHandler() {
+
+    @ExceptionHandler(DomainException::class)
+    fun handleDomainException(
+        exception: DomainException,
+        request: HttpServletRequest,
+    ): ResponseEntity<Any> = problemResponse(ErrorTaxonomy.describe(exception), request.requestURI)
+
+    @ExceptionHandler(Exception::class)
+    fun handleUnexpectedException(request: HttpServletRequest): ResponseEntity<Any> =
+        problemResponse(ErrorTaxonomy.unexpected, request.requestURI)
+
+    @Suppress("UNUSED_PARAMETER")
+    override fun handleExceptionInternal(
+        ex: Exception,
+        body: Any?,
+        headers: HttpHeaders,
+        statusCode: HttpStatusCode,
+        request: WebRequest,
+    ): ResponseEntity<Any> = problemResponse(
+        ErrorTaxonomy.forStatus(statusCode.value()),
+        pathOf(request),
+        headers,
+    )
+
+    private fun problemResponse(
+        descriptor: ProblemDescriptor,
+        path: String,
+        headers: HttpHeaders = HttpHeaders(),
+    ): ResponseEntity<Any> {
+        val problem = ProblemDetail.forStatus(descriptor.status).apply {
+            type = URI.create(TYPE_ABOUT_BLANK)
+            title = descriptor.title
+            detail = descriptor.detail
+            instance = URI.create(path.ifBlank { "/" })
+            setProperty(CODE_EXTENSION, descriptor.code)
+        }
+        val responseHeaders = HttpHeaders().apply { putAll(headers) }
+        responseHeaders.contentType = MediaType.APPLICATION_PROBLEM_JSON
+        return ResponseEntity(problem, responseHeaders, HttpStatusCode.valueOf(descriptor.status))
+    }
+
+    private fun pathOf(request: WebRequest): String =
+        (request as? ServletWebRequest)?.request?.requestURI
+            ?: request.getDescription(false).removePrefix("uri=")
+}

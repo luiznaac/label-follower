@@ -1,5 +1,6 @@
 package com.rafaelfo.labelfollower.config.telemetry
 
+import com.rafaelfo.labelfollower.usecases.error.DomainException
 import com.rafaelfo.labelfollower.usecases.telemetry.EventLevel
 import com.rafaelfo.labelfollower.usecases.telemetry.MetricCatalog
 import com.rafaelfo.labelfollower.usecases.telemetry.TelemetryAttributes
@@ -85,9 +86,10 @@ class RequestTelemetryFilter(
         }
         val stored = request.getAttribute(BoundaryTelemetry.EXCEPTION_ATTRIBUTE) as? Throwable
         val exception = stored ?: failure?.let(::underlyingFailure)
+        val domainException = exception as? DomainException
         val level = if (status >= SERVER_ERROR) EventLevel.ERROR else EventLevel.WARN
         val attributes = requestAttributes(request, status, errorTypeOf(status, exception), requestId)
-        val throwable = exception.takeIf { status >= SERVER_ERROR }
+        val throwable = exception.takeIf { status >= SERVER_ERROR && domainException == null }
         log.event(
             TelemetryAttributes.HTTP_REQUEST_FAILED,
             *attributes.toTypedArray(),
@@ -99,14 +101,13 @@ class RequestTelemetryFilter(
     private fun underlyingFailure(failure: Throwable): Throwable =
         if (failure is ServletException && failure.cause != null) failure.cause!! else failure
 
-    // A 5xx normally carries the failure's class name; a controller that sets 500 directly
-    // has no exception, so the status string is the only bounded value left.
-    private fun errorTypeOf(status: Int, exception: Throwable?): String =
-        if (status >= SERVER_ERROR) {
-            exception?.let { it::class.java.simpleName } ?: status.toString()
-        } else {
-            TelemetryAttributes.errorCodeFor(status)
-        }
+    // A domain exception owns its code for both 4xx and 5xx; an unexpected 5xx carries the
+    // failure's class name, and a controller that sets 500 directly falls back to the status.
+    private fun errorTypeOf(status: Int, exception: Throwable?): String = when {
+        exception is DomainException -> exception.code
+        status >= SERVER_ERROR -> exception?.let { it::class.java.simpleName } ?: status.toString()
+        else -> TelemetryAttributes.errorCodeFor(status)
+    }
 
     private fun requestAttributes(
         request: HttpServletRequest,
