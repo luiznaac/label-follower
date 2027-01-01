@@ -1,13 +1,9 @@
 package com.rafaelfo.labelfollower.integrations.spotify
 
 import com.rafaelfo.labelfollower.integrations.httputils.parsedBody
-import com.rafaelfo.labelfollower.usecases.telemetry.EventLevel
-import com.rafaelfo.labelfollower.usecases.telemetry.TelemetryAttributes
-import com.rafaelfo.labelfollower.usecases.telemetry.event
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
 import java.time.Clock
-import java.time.Instant
 import java.util.Base64
 
 @Component
@@ -18,33 +14,17 @@ class SpotifyAuth(
 ) {
 
     private val log = LoggerFactory.getLogger(SpotifyAuth::class.java)
+    private val tokenCache = SingleFlightTokenCache(clock, log)
 
-    private var token: String? = null
-    private var tokenExpiresAt: Instant? = null
+    fun getToken(): String = tokenCache.getToken { requestNewToken() }
 
-    fun getToken(): String {
-        if (shouldRequestNewToken()) {
-            requestNewToken()
-        }
+    fun <T> withToken(call: (String) -> T): T = withForcedRefreshOnUnauthorized(
+        token = ::getToken,
+        refresh = { failedToken -> tokenCache.refreshToken(failedToken) { requestNewToken() } },
+        call = call,
+    )
 
-        return token!!
-    }
-
-    private fun shouldRequestNewToken(): Boolean {
-        val reason = when {
-            token == null -> "missing"
-            tokenExpiresAt != null && clock.instant().isAfter(tokenExpiresAt) -> "expired"
-            else -> return false
-        }
-        log.event(
-            TelemetryAttributes.AUTH_TOKEN_REFRESHED,
-            "auth.reason" to reason,
-            level = EventLevel.DEBUG,
-        )
-        return true
-    }
-
-    private fun requestNewToken() {
+    private fun requestNewToken(): TokenGrant {
         val response = spotifyHttpClient.post(
             url = spotifyConfig.authUri,
             formBody = mapOf("grant_type" to "client_credentials"),
@@ -55,10 +35,8 @@ class SpotifyAuth(
             tokenRequest = true,
         )
 
-        response.parsedBody<AuthResponse>().also {
-            token = it.access_token
-            tokenExpiresAt = clock.instant().plusSeconds(it.expires_in.toLong())
-        }
+        val auth = response.parsedBody<AuthResponse>()
+        return TokenGrant(auth.access_token, auth.expires_in.toLong())
     }
 }
 

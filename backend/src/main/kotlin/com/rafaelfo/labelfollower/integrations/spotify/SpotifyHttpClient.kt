@@ -3,6 +3,7 @@ package com.rafaelfo.labelfollower.integrations.spotify
 import com.rafaelfo.labelfollower.integrations.httputils.RafaHttp
 import com.rafaelfo.labelfollower.integrations.httputils.sharedJsonMapper
 import com.rafaelfo.labelfollower.usecases.error.PermissionDeniedException
+import com.rafaelfo.labelfollower.usecases.error.ResourceNotFoundException
 import com.rafaelfo.labelfollower.usecases.error.UnauthenticatedException
 import com.rafaelfo.labelfollower.usecases.error.UpstreamErrorException
 import okhttp3.Response
@@ -25,7 +26,11 @@ class SpotifyHttpClient(
         headers: Map<String, String>,
         queryParameters: Map<String, String> = emptyMap(),
         retryable: Boolean = true,
-    ): Response = execute(retryable = retryable) {
+        notFoundIsResourceNotFound: Boolean = false,
+    ): Response = execute(
+        retryable = retryable,
+        notFoundIsResourceNotFound = notFoundIsResourceNotFound,
+    ) {
         rafaHttp.get(url, path, headers, queryParameters)
     }
 
@@ -42,6 +47,7 @@ class SpotifyHttpClient(
     private fun execute(
         retryable: Boolean,
         tokenRequest: Boolean = false,
+        notFoundIsResourceNotFound: Boolean = false,
         call: () -> Response,
     ): Response {
         val waitBudget = WaitBudget(clock, sleeper)
@@ -50,7 +56,7 @@ class SpotifyHttpClient(
             if (response.isSuccessful) {
                 return response
             }
-            if (response.code == HTTP_TOO_MANY_REQUESTS) {
+            if (response.code == HTTP_TOO_MANY_REQUESTS && !tokenRequest) {
                 if (retryRateLimited(response, retryable, attempt, waitBudget)) {
                     continue
                 }
@@ -66,11 +72,23 @@ class SpotifyHttpClient(
                 }
                 throw UpstreamErrorException()
             }
+            val status = response.code
+            val tokenError = if (tokenRequest && status in CLIENT_ERROR_RANGE) {
+                response.readsTokenError()
+            } else {
+                null
+            }
             response.close()
             when {
-                response.code == HTTP_FORBIDDEN && !tokenRequest -> throw PermissionDeniedException()
-                response.code == HTTP_UNAUTHORIZED -> throw UnauthenticatedException()
-                tokenRequest && response.code in CLIENT_ERROR_RANGE -> throw UnauthenticatedException()
+                status == HTTP_NOT_FOUND &&
+                    notFoundIsResourceNotFound &&
+                    !tokenRequest -> throw ResourceNotFoundException()
+                status == HTTP_FORBIDDEN && !tokenRequest -> throw PermissionDeniedException()
+                tokenRequest && status in CLIENT_ERROR_RANGE -> throw TokenEndpointRejectedException(
+                    status = status,
+                    error = tokenError,
+                )
+                status == HTTP_UNAUTHORIZED -> throw UnauthenticatedException()
                 else -> throw UpstreamErrorException()
             }
         }
@@ -136,17 +154,28 @@ class SpotifyHttpClient(
         minOf(BASE_BACKOFF_MILLIS shl (attempt - 1), MAX_BACKOFF_MILLIS)
 
     private fun Response.readsQuotaExceeded(): Boolean {
-        val payload = try {
-            body.string()
-        } catch (expected: IOException) {
-            return false
-        }
+        val payload = readPayload() ?: return false
         return try {
             sharedJsonMapper.readValue(payload, SpotifyErrorEnvelope::class.java)
                 .error?.reason == QUOTA_EXCEEDED_REASON
         } catch (expected: JacksonException) {
             false
         }
+    }
+
+    private fun Response.readsTokenError(): String? {
+        val payload = readPayload() ?: return null
+        return try {
+            sharedJsonMapper.readValue(payload, TokenErrorEnvelope::class.java).error
+        } catch (expected: JacksonException) {
+            null
+        }
+    }
+
+    private fun Response.readPayload(): String? = try {
+        body.string()
+    } catch (expected: IOException) {
+        null
     }
 
     companion object {
@@ -157,6 +186,7 @@ class SpotifyHttpClient(
         private const val MILLIS_PER_SECOND = 1_000L
         private const val HTTP_UNAUTHORIZED = 401
         private const val HTTP_FORBIDDEN = 403
+        private const val HTTP_NOT_FOUND = 404
         private const val HTTP_TOO_MANY_REQUESTS = 429
         private const val RETRY_AFTER_HEADER = "Retry-After"
         private const val QUOTA_EXCEEDED_REASON = "QUOTA_EXCEEDED"
@@ -187,3 +217,5 @@ private const val MAX_ADDED_WAIT_MILLIS = 10_000L
 private data class SpotifyErrorEnvelope(val error: SpotifyError? = null)
 
 private data class SpotifyError(val reason: String? = null)
+
+private data class TokenErrorEnvelope(val error: String? = null)

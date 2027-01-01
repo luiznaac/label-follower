@@ -10,6 +10,7 @@ import com.rafaelfo.labelfollower.models.Label
 import com.rafaelfo.labelfollower.models.ReleaseDate
 import com.rafaelfo.labelfollower.models.Track
 import com.rafaelfo.labelfollower.models.TrackLookup
+import com.rafaelfo.labelfollower.usecases.error.ResourceNotFoundException
 import com.rafaelfo.labelfollower.usecases.error.UpstreamInvalidPayloadException
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.StringSpec
@@ -184,14 +185,13 @@ class SpotifyContractTest : StringSpec({
         }
     }
 
-    "creates playlists through the me endpoint with a clock-based name" {
+    "creates a playlist through the me endpoint with a clock-based name and returns its id" {
         withHarness { harness ->
             harness.enqueueJson("""{"id":"playlist-1"}""")
 
-            harness.playlistGateway.createPlaylistWith(
-                label = Label.seed("Label 1"),
-                tracks = emptySet(),
-            )
+            harness.playlistGateway.createPlaylist(
+                Label.seed("Label 1"),
+            ) shouldBe "playlist-1"
 
             val request = harness.server.takeRequest()
             request.method shouldBe "POST"
@@ -202,19 +202,14 @@ class SpotifyContractTest : StringSpec({
 
     "adds tracks through the playlist items endpoint in chunks of up to 100" {
         withHarness { harness ->
-            harness.enqueueJson("""{"id":"playlist-1"}""")
             harness.enqueueJson("""{"snapshot_id":"snapshot-1"}""")
             harness.enqueueJson("""{"snapshot_id":"snapshot-2"}""")
             val tracks = (0 until 101).map { index ->
                 Track(name = "Track $index", isrc = "ISRC$index", spotifyId = "track-$index")
             }.toSet()
 
-            harness.playlistGateway.createPlaylistWith(
-                label = Label.seed("Label 1"),
-                tracks = tracks,
-            )
+            harness.playlistGateway.addTracks("playlist-1", tracks)
 
-            harness.server.takeRequest()
             val firstAdd = harness.server.takeRequest()
             val secondAdd = harness.server.takeRequest()
             firstAdd.method shouldBe "POST"
@@ -226,7 +221,93 @@ class SpotifyContractTest : StringSpec({
             firstUris.size shouldBe 100
             secondUris.size shouldBe 1
             (firstUris + secondUris).all { it.startsWith("spotify:track:") } shouldBe true
-            harness.server.requestCount shouldBe 3
+            harness.server.requestCount shouldBe 2
+        }
+    }
+
+    "reads playlist track ids from the playlist items endpoint" {
+        withHarness { harness ->
+            harness.enqueueJson(
+                playlistItemsBody(listOf("track-1", "track-2", null)),
+            )
+
+            harness.playlistGateway.readPlaylistTrackIds("playlist-1") shouldBe setOf(
+                "track-1",
+                "track-2",
+            )
+
+            val request = harness.server.takeRequest()
+            request.method shouldBe "GET"
+            requestUrl(request).encodedPath shouldBe "/v1/playlists/playlist-1/items"
+        }
+    }
+
+    "reads every page of playlist items" {
+        withHarness { harness ->
+            harness.server.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse {
+                    val offset = requestUrl(request).queryParameter("offset")?.toInt() ?: 0
+                    return when (offset) {
+                        0 -> MockResponse().setResponseCode(200)
+                            .setBody(playlistItemsBody(listOf("track-1", "track-2"), total = 3, offset = 0))
+                        2 -> MockResponse().setResponseCode(200)
+                            .setBody(playlistItemsBody(listOf("track-3"), total = 3, offset = 2))
+                        else -> MockResponse().setResponseCode(500)
+                    }
+                }
+            }
+
+            harness.playlistGateway.readPlaylistTrackIds("playlist-1") shouldBe setOf(
+                "track-1",
+                "track-2",
+                "track-3",
+            )
+
+            val firstPage = harness.server.takeRequest()
+            val secondPage = harness.server.takeRequest()
+            requestUrl(firstPage).queryParameter("offset") shouldBe "0"
+            requestUrl(secondPage).queryParameter("offset") shouldBe "2"
+        }
+    }
+
+    "advances playlist pagination by the raw page size when items are absent" {
+        withHarness { harness ->
+            harness.server.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse {
+                    val offset = requestUrl(request).queryParameter("offset")?.toInt() ?: 0
+                    return when (offset) {
+                        0 -> MockResponse().setResponseCode(200)
+                            .setBody(playlistItemsBody(listOf("track-1", null), total = 3, offset = 0))
+                        2 -> MockResponse().setResponseCode(200)
+                            .setBody(playlistItemsBody(listOf("track-3"), total = 3, offset = 2))
+                        else -> MockResponse().setResponseCode(500)
+                    }
+                }
+            }
+
+            harness.playlistGateway.readPlaylistTrackIds("playlist-1") shouldBe setOf(
+                "track-1",
+                "track-3",
+            )
+
+            val firstPage = harness.server.takeRequest()
+            val secondPage = harness.server.takeRequest()
+            requestUrl(firstPage).queryParameter("offset") shouldBe "0"
+            requestUrl(secondPage).queryParameter("offset") shouldBe "2"
+        }
+    }
+
+    "maps a missing playlist read to resource_not_found" {
+        withHarness { harness ->
+            harness.server.enqueue(
+                MockResponse()
+                    .setResponseCode(404)
+                    .setBody("""{"error":{"status":404,"message":"Playlist not found"}}"""),
+            )
+
+            shouldThrow<ResourceNotFoundException> {
+                harness.playlistGateway.readPlaylistTrackIds("missing-playlist")
+            }
         }
     }
 
@@ -235,9 +316,8 @@ class SpotifyContractTest : StringSpec({
             harness.enqueueJson("{}")
 
             shouldThrow<UpstreamInvalidPayloadException> {
-                harness.playlistGateway.createPlaylistWith(
-                    label = Label.seed("Label 1"),
-                    tracks = emptySet(),
+                harness.playlistGateway.createPlaylist(
+                    Label.seed("Label 1"),
                 )
             }
         }
@@ -245,9 +325,8 @@ class SpotifyContractTest : StringSpec({
             harness.enqueueJson("""{"id":"  "}""")
 
             shouldThrow<UpstreamInvalidPayloadException> {
-                harness.playlistGateway.createPlaylistWith(
-                    label = Label.seed("Label 1"),
-                    tracks = emptySet(),
+                harness.playlistGateway.createPlaylist(
+                    Label.seed("Label 1"),
                 )
             }
         }
@@ -426,8 +505,12 @@ private class ContractHarness : AutoCloseable {
     val playlistGateway = SpotifyUserPlaylistGateway(config, spotifyUserAuth, spotifyHttpClient, clock)
 
     init {
-        every { spotifyAuth.getToken() } returns "app-token"
-        every { spotifyUserAuth.getFreshAccessToken() } returns "user-token"
+        every { spotifyAuth.withToken<Any?>(any()) } answers {
+            firstArg<Function1<String, Any?>>().invoke("app-token")
+        }
+        every { spotifyUserAuth.withFreshAccessToken<Any?>(any()) } answers {
+            firstArg<Function1<String, Any?>>().invoke("user-token")
+        }
     }
 
     fun enqueueJson(body: String) {
@@ -481,6 +564,22 @@ private fun bulkAlbumsBody(vararg albums: Map<String, Any?>?): String =
 
 private fun bulkTracksBody(vararg tracks: Map<String, Any?>?): String =
     mapOf("tracks" to tracks.toList()).toJson()
+
+private fun playlistItemsBody(
+    ids: List<String?>,
+    total: Int = ids.size,
+    offset: Int = 0,
+): String = mapOf(
+    "items" to ids.map { id ->
+        mapOf(
+            "added_at" to "1970-01-01T00:00:00Z",
+            "track" to id?.let { mapOf("id" to it) },
+        )
+    },
+    "total" to total,
+    "limit" to ids.size,
+    "offset" to offset,
+).toJson()
 
 private fun searchAlbumPage(offset: Int, limit: Int, total: Int): String {
     val items = (offset until minOf(offset + limit, total)).map { index ->
