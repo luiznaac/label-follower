@@ -50,7 +50,7 @@ class SpotifyHttpClient(
             if (response.isSuccessful) {
                 return response
             }
-            if (response.code == HTTP_TOO_MANY_REQUESTS) {
+            if (response.code == HTTP_TOO_MANY_REQUESTS && !tokenRequest) {
                 if (retryRateLimited(response, retryable, attempt, waitBudget)) {
                     continue
                 }
@@ -66,11 +66,20 @@ class SpotifyHttpClient(
                 }
                 throw UpstreamErrorException()
             }
+            val status = response.code
+            val tokenError = if (tokenRequest && status in CLIENT_ERROR_RANGE) {
+                response.readsTokenError()
+            } else {
+                null
+            }
             response.close()
             when {
-                response.code == HTTP_FORBIDDEN && !tokenRequest -> throw PermissionDeniedException()
-                response.code == HTTP_UNAUTHORIZED -> throw UnauthenticatedException()
-                tokenRequest && response.code in CLIENT_ERROR_RANGE -> throw UnauthenticatedException()
+                status == HTTP_FORBIDDEN && !tokenRequest -> throw PermissionDeniedException()
+                tokenRequest && status in CLIENT_ERROR_RANGE -> throw TokenEndpointRejectedException(
+                    status = status,
+                    error = tokenError,
+                )
+                status == HTTP_UNAUTHORIZED -> throw UnauthenticatedException()
                 else -> throw UpstreamErrorException()
             }
         }
@@ -136,17 +145,28 @@ class SpotifyHttpClient(
         minOf(BASE_BACKOFF_MILLIS shl (attempt - 1), MAX_BACKOFF_MILLIS)
 
     private fun Response.readsQuotaExceeded(): Boolean {
-        val payload = try {
-            body.string()
-        } catch (expected: IOException) {
-            return false
-        }
+        val payload = readPayload() ?: return false
         return try {
             sharedJsonMapper.readValue(payload, SpotifyErrorEnvelope::class.java)
                 .error?.reason == QUOTA_EXCEEDED_REASON
         } catch (expected: JacksonException) {
             false
         }
+    }
+
+    private fun Response.readsTokenError(): String? {
+        val payload = readPayload() ?: return null
+        return try {
+            sharedJsonMapper.readValue(payload, TokenErrorEnvelope::class.java).error
+        } catch (expected: JacksonException) {
+            null
+        }
+    }
+
+    private fun Response.readPayload(): String? = try {
+        body.string()
+    } catch (expected: IOException) {
+        null
     }
 
     companion object {
@@ -187,3 +207,5 @@ private const val MAX_ADDED_WAIT_MILLIS = 10_000L
 private data class SpotifyErrorEnvelope(val error: SpotifyError? = null)
 
 private data class SpotifyError(val reason: String? = null)
+
+private data class TokenErrorEnvelope(val error: String? = null)

@@ -13,15 +13,17 @@ class SpotifyTrackGateway(
 ) {
 
     fun findTrackBy(isrc: String): SpotifyTrack? {
-        val response = spotifyHttpClient.get(
-            url = spotifyConfig.apiUri,
-            path = "v1/search",
-            headers = mapOf("Authorization" to "Bearer ${spotifyAuth.getToken()}"),
-            queryParameters = spotifySearchQuery(
-                query = "isrc:$isrc",
-                type = SpotifySearchType.TRACK,
-            ),
-        ).parsedBody<SearchResponse>()
+        val response = spotifyAuth.withToken { token ->
+            spotifyHttpClient.get(
+                url = spotifyConfig.apiUri,
+                path = "v1/search",
+                headers = mapOf("Authorization" to "Bearer $token"),
+                queryParameters = spotifySearchQuery(
+                    query = "isrc:$isrc",
+                    type = SpotifySearchType.TRACK,
+                ),
+            )
+        }.parsedBody<SearchResponse>()
 
         return response.tracks?.items.nonNullElements().firstOrNull()
     }
@@ -30,12 +32,14 @@ class SpotifyTrackGateway(
         .flatMap { fetchTracksById(it.toSet()) }
         .toSet()
 
-    private fun fetchTracksById(trackIds: Set<String>): Set<SpotifyTrack> = spotifyHttpClient.get(
-        url = spotifyConfig.apiUri,
-        path = "v1/tracks",
-        headers = mapOf("Authorization" to "Bearer ${spotifyAuth.getToken()}"),
-        queryParameters = mapOf("ids" to trackIds.joinToString(separator = ","))
-    ).parsedBody<TracksResponse>()
+    private fun fetchTracksById(trackIds: Set<String>): Set<SpotifyTrack> = spotifyAuth.withToken { token ->
+        spotifyHttpClient.get(
+            url = spotifyConfig.apiUri,
+            path = "v1/tracks",
+            headers = mapOf("Authorization" to "Bearer $token"),
+            queryParameters = mapOf("ids" to trackIds.joinToString(separator = ","))
+        )
+    }.parsedBody<TracksResponse>()
         .tracks
         .nonNullElements()
         .toSet()

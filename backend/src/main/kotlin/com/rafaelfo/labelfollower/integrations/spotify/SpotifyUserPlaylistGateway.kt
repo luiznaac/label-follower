@@ -16,25 +16,27 @@ class SpotifyUserPlaylistGateway(
 ) : UserInfoGateway {
 
     override fun createPlaylistWith(label: Label, tracks: Set<Track>) {
-        val userToken = spotifyUserAuth.getFreshAccessToken()
-
-        val playlistId = spotifyHttpClient.post(
-            url = "${spotifyConfig.apiUri}/v1/me/playlists",
-            headers = mapOf("Authorization" to "Bearer $userToken"),
-            body = mapOf(
-                "name" to "${clock.instant()}-${label.name}",
-            ),
-        ).parsedBody<SpotifyCreatePlaylistResponse>().id.requiredPayloadField()
+        val playlistId = spotifyUserAuth.withFreshAccessToken { userToken ->
+            spotifyHttpClient.post(
+                url = "${spotifyConfig.apiUri}/v1/me/playlists",
+                headers = mapOf("Authorization" to "Bearer $userToken"),
+                body = mapOf(
+                    "name" to "${clock.instant()}-${label.name}",
+                ),
+            )
+        }.parsedBody<SpotifyCreatePlaylistResponse>().id.requiredPayloadField()
 
         tracks.chunked(size = PLAYLIST_URIS_MAX)
             .forEach { chunkedTracks ->
-                spotifyHttpClient.post(
-                    url = "${spotifyConfig.apiUri}/v1/playlists/$playlistId/items",
-                    headers = mapOf("Authorization" to "Bearer $userToken"),
-                    body = mapOf(
-                        "uris" to chunkedTracks.map { "spotify:track:${it.spotifyId}" },
-                    ),
-                )
+                spotifyUserAuth.withFreshAccessToken { userToken ->
+                    spotifyHttpClient.post(
+                        url = "${spotifyConfig.apiUri}/v1/playlists/$playlistId/items",
+                        headers = mapOf("Authorization" to "Bearer $userToken"),
+                        body = mapOf(
+                            "uris" to chunkedTracks.map { "spotify:track:${it.spotifyId}" },
+                        ),
+                    )
+                }
             }
     }
 }

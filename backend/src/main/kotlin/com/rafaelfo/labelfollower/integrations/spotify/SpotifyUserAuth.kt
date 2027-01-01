@@ -1,38 +1,37 @@
 package com.rafaelfo.labelfollower.integrations.spotify
 
-import com.rafaelfo.labelfollower.integrations.database.SpotifyAccountEntity
-import com.rafaelfo.labelfollower.integrations.database.SpotifyAccountTable
+import com.rafaelfo.labelfollower.integrations.database.SpotifyAccountStore
+import com.rafaelfo.labelfollower.integrations.database.StoredSpotifyAccount
 import com.rafaelfo.labelfollower.integrations.httputils.parsedBody
+import com.rafaelfo.labelfollower.usecases.AuthGateway
+import com.rafaelfo.labelfollower.usecases.error.UnauthenticatedException
 import com.rafaelfo.labelfollower.usecases.error.UpstreamInvalidPayloadException
-import org.jetbrains.exposed.v1.core.eq
-import org.jetbrains.exposed.v1.jdbc.transactions.transaction
+import com.rafaelfo.labelfollower.usecases.telemetry.EventLevel
+import com.rafaelfo.labelfollower.usecases.telemetry.TelemetryAttributes
+import com.rafaelfo.labelfollower.usecases.telemetry.event
+import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
 import java.time.Clock
-import java.time.Instant
-import java.time.LocalDateTime
 
 // The backend's own, permanent Spotify login — separate from SpotifyAuth (client-credentials,
 // used for the app's own catalogue reads). This one holds a user access/refresh token pair so
 // features like /consolidate can run without a browser in the loop: connect() is called once
 // (from the OAuth callback), the refresh token is persisted, and getFreshAccessToken() mints new
-// access tokens from it forever after — mirrors SpotifyAuth's in-memory token cache shape.
+// access tokens from it forever after.
 @Component
 class SpotifyUserAuth(
     private val spotifyConfig: SpotifyConfig,
     private val spotifyHttpClient: SpotifyHttpClient,
     private val clock: Clock,
-) {
+    private val accountStore: SpotifyAccountStore,
+) : AuthGateway {
 
-    private var accessToken: String? = null
-    private var accessTokenExpiresAt: Instant? = null
+    private val log = LoggerFactory.getLogger(SpotifyUserAuth::class.java)
+    private val tokenCache = SingleFlightTokenCache(clock, log)
 
-    fun isConnected(): Boolean = transaction { !SpotifyAccountEntity.all().empty() }
+    override fun isConnected(): Boolean = accountStore.find() != null
 
-    fun getSpotifyUserId(): String = transaction {
-        SpotifyAccountEntity.all().firstOrNull()?.spotifyUserId ?: noAccountConnected()
-    }
-
-    fun connect(code: String, redirectUri: String) {
+    override fun connect(code: String, redirectUri: String) {
         val response = requestToken(
             mapOf(
                 "grant_type" to "authorization_code",
@@ -44,48 +43,66 @@ class SpotifyUserAuth(
         val refreshToken = response.refresh_token
             ?: throw UpstreamInvalidPayloadException()
 
-        saveAccount(spotifyUserId, refreshToken, response.scope.orEmpty())
-        cacheAccessToken(response)
+        accountStore.replace(
+            StoredSpotifyAccount(
+                spotifyUserId = spotifyUserId,
+                refreshToken = refreshToken,
+                scopes = response.scope.orEmpty(),
+            )
+        )
+        tokenCache.seed(TokenGrant(response.access_token, response.expires_in.toLong()))
     }
 
-    fun disconnect() {
-        transaction { SpotifyAccountEntity.all().forEach { it.delete() } }
-        accessToken = null
-        accessTokenExpiresAt = null
+    override fun disconnect() {
+        accountStore.delete()
+        tokenCache.clear()
     }
 
-    fun getFreshAccessToken(): String {
-        if (shouldRequestNewToken()) {
-            requestNewAccessToken()
+    override fun getFreshAccessToken(): String = handleTokenRejection {
+        tokenCache.getToken { refreshGrant() }
+    }
+
+    fun <T> withFreshAccessToken(call: (String) -> T): T = withForcedRefreshOnUnauthorized(
+        token = ::getFreshAccessToken,
+        refresh = ::refreshAfterUnauthorized,
+        call = call,
+    )
+
+    private fun refreshAfterUnauthorized(failedToken: String): String = handleTokenRejection {
+        tokenCache.refreshToken(failedToken) { refreshGrant() }
+    }
+
+    private fun <T> handleTokenRejection(block: () -> T): T = try {
+        block()
+    } catch (exception: TokenEndpointRejectedException) {
+        if (exception.isInvalidGrant) {
+            accountStore.delete()
+            tokenCache.clear()
+            log.event(
+                TelemetryAttributes.AUTH_TOKEN_REFRESH_FAILED,
+                TelemetryAttributes.AUTH_REASON to TelemetryAttributes.AUTH_CREDENTIALS_REJECTED,
+                level = EventLevel.WARN,
+            )
+            throw UnauthenticatedException()
         }
-        return accessToken!!
+        throw exception
     }
 
-    private fun shouldRequestNewToken(): Boolean {
-        if (accessToken == null) return true
-        return accessTokenExpiresAt?.let { clock.instant().isAfter(it) } ?: false
-    }
-
-    private fun requestNewAccessToken() {
-        val storedRefreshToken = transaction {
-            SpotifyAccountEntity.all().firstOrNull()?.refreshToken
-        } ?: noAccountConnected()
-
+    private fun refreshGrant(): TokenGrant {
+        val account = accountStore.find() ?: noAccountConnected()
         val response = requestToken(
             mapOf(
                 "grant_type" to "refresh_token",
-                "refresh_token" to storedRefreshToken,
+                "refresh_token" to account.refreshToken,
             )
         )
-        cacheAccessToken(response)
-
         // Confidential clients aren't guaranteed to get a new refresh token on every refresh —
-        // persist it only when Spotify actually sends one, keep the stored one otherwise.
+        // persist it only when Spotify actually sends one, keep the stored one otherwise. The
+        // rotated token is persisted before the new access token is published by the cache.
         response.refresh_token?.let { rotated ->
-            transaction {
-                SpotifyAccountEntity.all().firstOrNull()?.refreshToken = rotated
-            }
+            accountStore.updateRefreshToken(account.spotifyUserId, rotated)
         }
+        return TokenGrant(response.access_token, response.expires_in.toLong())
     }
 
     private fun requestToken(formBody: Map<String, String>): SpotifyTokenResponse {
@@ -108,36 +125,7 @@ class SpotifyUserAuth(
         ).parsedBody<SpotifyMeResponse>().id
     }
 
-    private fun saveAccount(spotifyUserId: String, refreshToken: String, scopes: String) {
-        transaction {
-            val now = LocalDateTime.now(clock)
-            val existing = SpotifyAccountEntity
-                .find { SpotifyAccountTable.spotifyUserId eq spotifyUserId }
-                .firstOrNull()
-
-            if (existing != null) {
-                existing.refreshToken = refreshToken
-                existing.scopes = scopes
-                existing.updatedAt = now
-            } else {
-                SpotifyAccountEntity.new {
-                    this.spotifyUserId = spotifyUserId
-                    this.refreshToken = refreshToken
-                    this.scopes = scopes
-                    createdAt = now
-                    updatedAt = now
-                }
-            }
-        }
-    }
-
-    private fun cacheAccessToken(response: SpotifyTokenResponse) {
-        accessToken = response.access_token
-        accessTokenExpiresAt = clock.instant().plusSeconds(response.expires_in.toLong())
-    }
-
-    private fun noAccountConnected(): Nothing =
-        error("No Spotify account connected — connect one from the Consolidate screen first")
+    private fun noAccountConnected(): Nothing = throw UnauthenticatedException()
 }
 
 private data class SpotifyTokenResponse(
