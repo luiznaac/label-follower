@@ -15,23 +15,24 @@ class SpotifyUserPlaylistGateway(
     private val clock: Clock,
 ) : UserInfoGateway {
 
-    override fun createPlaylistWith(label: Label, tracks: Set<Track>) {
-        val playlistId = spotifyUserAuth.withFreshAccessToken { userToken ->
+    override fun createPlaylist(label: Label): String =
+        spotifyUserAuth.withFreshAccessToken { userToken ->
             spotifyHttpClient.post(
                 url = "${spotifyConfig.apiUri}/v1/me/playlists",
-                headers = mapOf("Authorization" to "Bearer $userToken"),
+                headers = authHeaders(userToken),
                 body = mapOf(
                     "name" to "${clock.instant()}-${label.name}",
                 ),
             )
         }.parsedBody<SpotifyCreatePlaylistResponse>().id.requiredPayloadField()
 
+    override fun addTracks(playlistId: String, tracks: Set<Track>) {
         tracks.chunked(size = PLAYLIST_URIS_MAX)
             .forEach { chunkedTracks ->
                 spotifyUserAuth.withFreshAccessToken { userToken ->
                     spotifyHttpClient.post(
                         url = "${spotifyConfig.apiUri}/v1/playlists/$playlistId/items",
-                        headers = mapOf("Authorization" to "Bearer $userToken"),
+                        headers = authHeaders(userToken),
                         body = mapOf(
                             "uris" to chunkedTracks.map { "spotify:track:${it.spotifyId}" },
                         ),
@@ -39,6 +40,62 @@ class SpotifyUserPlaylistGateway(
                 }
             }
     }
+
+    override fun readPlaylistTrackIds(playlistId: String): Set<String> =
+        readPlaylistItems(playlistId = playlistId)
+            .mapNotNull { (it?.track ?: it?.item)?.id?.takeIf(String::isNotBlank) }
+            .toSet()
+
+    private fun readPlaylistItems(
+        playlistId: String,
+        offset: Int = 0,
+        collected: List<SpotifyPlaylistItem?> = emptyList(),
+    ): List<SpotifyPlaylistItem?> {
+        val page = fetchPlaylistItemsPage(playlistId = playlistId, offset = offset)
+        val rawItems = page.items.orEmpty()
+        val items = collected + rawItems
+        val nextOffset = offset + rawItems.size
+        val total = page.total ?: return items
+        return if (rawItems.isEmpty() || nextOffset >= total) {
+            items
+        } else {
+            readPlaylistItems(
+                playlistId = playlistId,
+                offset = nextOffset,
+                collected = items,
+            )
+        }
+    }
+
+    private fun fetchPlaylistItemsPage(
+        playlistId: String,
+        offset: Int,
+    ): SpotifyPlaylistItemsResponse = spotifyUserAuth.withFreshAccessToken { userToken ->
+        spotifyHttpClient.get(
+            url = spotifyConfig.apiUri,
+            path = "v1/playlists/$playlistId/items",
+            headers = authHeaders(userToken),
+            queryParameters = mapOf(
+                "limit" to PLAYLIST_ITEMS_PAGE_SIZE.toString(),
+                "offset" to offset.toString(),
+            ),
+            notFoundIsResourceNotFound = true,
+        )
+    }.parsedBody()
+
+    private fun authHeaders(userToken: String) = mapOf("Authorization" to "Bearer $userToken")
 }
 
 private data class SpotifyCreatePlaylistResponse(val id: String? = null)
+
+private data class SpotifyPlaylistItemsResponse(
+    val items: List<SpotifyPlaylistItem?>? = null,
+    val total: Int? = null,
+)
+
+private data class SpotifyPlaylistItem(
+    val track: SpotifyPlaylistTrack? = null,
+    val item: SpotifyPlaylistTrack? = null,
+)
+
+private data class SpotifyPlaylistTrack(val id: String? = null)

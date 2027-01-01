@@ -34,8 +34,11 @@ class SpotifyUserPlaylistGatewayTest : StringSpec({
         every { spotifyHttpClient.post(any(), any(), any(), any(), any()) } returns
             jsonResponse("""{"id":"playlist-1"}""")
 
-        gateway.createPlaylistWith(
+        val playlistId = gateway.createPlaylist(
             label = Label(name = "Monstercat", copyrights = setOf("℗ 2026 Monstercat")),
+        )
+        gateway.addTracks(
+            playlistId = playlistId,
             tracks = setOf(Track(name = "Surface", isrc = "CA5KR2600001", spotifyId = "track-1")),
         )
 
