@@ -25,7 +25,9 @@ the manifest, never here; the runner owns its browser, so nothing here boots one
   single dev-only credential pair `5a5af3ea4d104213872ebff79136fcda` /
   `dev-spotify-client-secret`, supplied as `SPOTIFY_CLIENT_SECRET`; no real Spotify app, account or
   network is needed. Live Spotify still needs the real secret — the fixture only works against the
-  stub.
+  stub. Fault fixtures are baked at startup through `SPOTIFY_STUB_FIXTURES`, a JSON array of ordered
+  one-shot triggers (empty by default); there is no runtime control endpoint — see the stub header
+  for the fixture names and options.
 - **Migrations + seed**: `./gradlew migrate` applies the Flyway schema before the API boots.
   The API's `ready` probe then applies `docs/acceptance/fixtures/seed.sql`, an idempotent fixture
   that records one Monstercat track as already known, so a consolidate run finds the stub's second
@@ -61,7 +63,7 @@ the manifest, never here; the runner owns its browser, so nothing here boots one
 | port  | `8124` |
 | stop  | `fuser -k 8124/tcp \|\| true` |
 | build | — |
-| env   | `SPOTIFY_STUB_PORT=8124` |
+| env   | `SPOTIFY_STUB_PORT=8124`<br>`SPOTIFY_STUB_FIXTURES=` |
 | cwd   | `.` |
 
 ## api

@@ -9,8 +9,21 @@
 //   GET  /v1/search          isrc: track lookup and label: album lookup
 //   GET  /v1/albums[/{id}]   album lookups (single and ?ids=)
 //   GET  /v1/tracks          track lookups by ?ids=
-//   POST /v1/users/{id}/playlists and /v1/playlists/{id}/tracks
+//   POST /v1/me/playlists    create a playlist
+//   POST /v1/playlists/{id}/items  add items to a playlist
+//   GET  /v1/playlists/{id}/items  read a playlist's items
 //   GET  /_stub/playlists    the playlists built this run, for acceptance evidence
+//
+// Faults are fixture-driven and baked at startup — there is no runtime control endpoint. Set
+// SPOTIFY_STUB_FIXTURES to a JSON array of ordered one-shot triggers (each entry may carry a
+// count, a designated label, an optional operation scope and, for playlist-add-hold, a holdMs
+// window):
+//
+//   refresh-invalid-grant   refresh_token returns 400 {"error":"invalid_grant"}; exchange mints a
+//                           short-lived access token while a refresh trigger is still pending
+//   playlist-add-fail       playlist add-items returns a 500 envelope without Retry-After
+//   playlist-add-hold       holds a successful add-items response for holdMs (default 1000)
+//   quota-exceeded          the next matching API call returns 429 with reason QUOTA_EXCEEDED
 //
 // The single fixture credential pair is the dev-only secret the acceptance runbook injects as
 // SPOTIFY_CLIENT_SECRET — it only ever works against this stub. Point the API at it with
@@ -27,6 +40,28 @@ export const DEFAULT_CLIENT_SECRET = "dev-spotify-client-secret";
 export const DEV_USER_ID = "dev-user";
 export const AUTHORIZATION_CODE = "dev-authorization-code";
 export const SCOPE = "playlist-modify-public playlist-modify-private";
+
+const DEFAULT_EXPIRES_IN = 3600;
+const SHORT_LIVED_EXPIRES_IN = 1;
+const DEFAULT_HOLD_MS = 1000;
+const SEARCH_MAX_LIMIT = 10;
+const SEARCH_MAX_DEPTH = 1000;
+const ALBUM_IDS_MAX = 20;
+const TRACK_IDS_MAX = 100;
+
+const FIXTURE_NAMES = new Set([
+  "refresh-invalid-grant",
+  "playlist-add-fail",
+  "playlist-add-hold",
+  "quota-exceeded",
+]);
+const DEFAULT_FIXTURE_OPERATIONS = {
+  "refresh-invalid-grant": "refresh_token",
+  "playlist-add-fail": "playlist_add",
+  "playlist-add-hold": "playlist_add",
+};
+const PLAYLIST_ADD_FIXTURES = ["playlist-add-fail", "playlist-add-hold", "quota-exceeded"];
+const QUOTA_FIXTURES = ["quota-exceeded"];
 
 const DEFAULT_CATALOG = [
   {
@@ -65,6 +100,12 @@ const DEFAULT_CATALOG = [
   },
 ];
 
+function releaseDatePrecision(releaseDate) {
+  if (releaseDate.length === 4) return "year";
+  if (releaseDate.length === 7) return "month";
+  return "day";
+}
+
 function normalizeCatalog(catalog) {
   const labels = catalog.map((label) => ({
     name: label.name,
@@ -72,6 +113,9 @@ function normalizeCatalog(catalog) {
       id: album.id,
       name: album.name,
       release_date: album.release_date,
+      release_date_precision:
+        album.release_date_precision ?? releaseDatePrecision(album.release_date),
+      album_type: album.album_type ?? "album",
       // The backend strips "records"/"recordings" from the album label and the year from each
       // copyright, so the fixture is already in the shape that cleaning produces.
       label: label.name,
@@ -116,12 +160,91 @@ function isBearerAuthorized(headers) {
   return /^Bearer\s+\S+/i.test(value);
 }
 
-function json(status, payload) {
+function isJsonContentType(headers) {
+  const value = header(headers, "content-type") ?? "";
+  return value.split(";")[0].trim().toLowerCase() === "application/json";
+}
+
+function json(status, payload, headers = {}) {
   return {
     status,
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", ...headers },
     body: JSON.stringify(payload),
   };
+}
+
+function apiError(status, message, { reason, headers } = {}) {
+  const error = { status, message };
+  if (reason) error.reason = reason;
+  return json(status, { error }, headers);
+}
+
+function quotaError() {
+  return apiError(429, "API rate limit exceeded", {
+    reason: "QUOTA_EXCEEDED",
+    headers: { "retry-after": "1" },
+  });
+}
+
+function parseJsonBody(body) {
+  if (!body) return { value: {} };
+  let value;
+  try {
+    value = JSON.parse(body);
+  } catch {
+    return { error: apiError(400, "Malformed JSON body") };
+  }
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    return { error: apiError(400, "Request body must be a JSON object") };
+  }
+  return { value };
+}
+
+export function parseFixtures(raw) {
+  if (raw == null || raw === "") return [];
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new Error("SPOTIFY_STUB_FIXTURES must be valid JSON");
+  }
+  if (!Array.isArray(parsed)) {
+    throw new Error("SPOTIFY_STUB_FIXTURES must be a JSON array");
+  }
+  return parsed;
+}
+
+function normalizeFixtureEntry(entry, index) {
+  if (entry === null || typeof entry !== "object" || Array.isArray(entry)) {
+    throw new Error(`Fixture #${index} must be an object`);
+  }
+  const fixture = entry.fixture;
+  if (!FIXTURE_NAMES.has(fixture)) {
+    throw new Error(`Unknown fixture: ${fixture}`);
+  }
+  const count = entry.count ?? 1;
+  if (!Number.isInteger(count) || count < 1) {
+    throw new Error(`Fixture ${fixture} count must be a positive integer`);
+  }
+  const holdMs = entry.holdMs ?? DEFAULT_HOLD_MS;
+  if (typeof holdMs !== "number" || !Number.isFinite(holdMs) || holdMs < 0) {
+    throw new Error(`Fixture ${fixture} hold window must be a non-negative number`);
+  }
+  const trigger = {
+    fixture,
+    operation: entry.operation ?? DEFAULT_FIXTURE_OPERATIONS[fixture] ?? null,
+    label: entry.label ?? null,
+    holdMs,
+    consumed: false,
+  };
+  return Array.from({ length: count }, () => ({ ...trigger }));
+}
+
+function normalizeFixtures(fixtures = []) {
+  if (!Array.isArray(fixtures)) {
+    throw new Error("fixtures must be an array");
+  }
+  return fixtures.flatMap(normalizeFixtureEntry);
 }
 
 function albumHeader(album) {
@@ -129,13 +252,22 @@ function albumHeader(album) {
     id: album.id,
     name: album.name,
     release_date: album.release_date,
+    release_date_precision: album.release_date_precision,
+    album_type: album.album_type,
     label: album.label,
     copyrights: album.copyrights,
   };
 }
 
-function albumSummary(album) {
-  return { ...albumHeader(album), tracks: { items: [], total: 0 } };
+function simplifiedAlbum(album) {
+  return {
+    id: album.id,
+    name: album.name,
+    release_date: album.release_date,
+    release_date_precision: album.release_date_precision,
+    album_type: album.album_type,
+    total_tracks: album.tracks.length,
+  };
 }
 
 function trackJson(track, album) {
@@ -143,7 +275,7 @@ function trackJson(track, album) {
     id: track.id,
     name: track.name,
     artists: [{ name: "Fixture Artist" }],
-    album: albumSummary(album),
+    album: simplifiedAlbum(album),
     external_ids: { isrc: track.isrc },
   };
 }
@@ -171,14 +303,150 @@ function findLabel(catalog, name) {
   return catalog.labels.find((label) => label.name.toLowerCase() === wanted) ?? null;
 }
 
+function paginate(items, offset, limit) {
+  return items.slice(offset, offset + limit);
+}
+
+function parseSearchPaging(searchParams) {
+  const rawLimit = searchParams.get("limit");
+  const rawOffset = searchParams.get("offset");
+  const limit = rawLimit === null ? SEARCH_MAX_LIMIT : Number(rawLimit);
+  const offset = rawOffset === null ? 0 : Number(rawOffset);
+  if (!Number.isInteger(limit) || limit < 1 || limit > SEARCH_MAX_LIMIT) {
+    return { error: apiError(400, `limit must be between 1 and ${SEARCH_MAX_LIMIT}`) };
+  }
+  if (!Number.isInteger(offset) || offset < 0) {
+    return { error: apiError(400, "offset must be a non-negative integer") };
+  }
+  if (offset + limit > SEARCH_MAX_DEPTH) {
+    return { error: apiError(400, `offset + limit must not exceed ${SEARCH_MAX_DEPTH}`) };
+  }
+  return { limit, offset };
+}
+
+function parseIds(searchParams, max) {
+  const raw = searchParams.get("ids");
+  if (raw === null || raw.trim() === "") {
+    return { error: apiError(400, "ids parameter is required") };
+  }
+  const ids = raw
+    .split(",")
+    .map((id) => id.trim())
+    .filter(Boolean);
+  if (ids.length === 0) {
+    return { error: apiError(400, "ids parameter is required") };
+  }
+  if (ids.length > max) {
+    return { error: apiError(400, `too many ids: maximum is ${max}`) };
+  }
+  return { ids };
+}
+
+function matchPlaylistCreate(method, pathname) {
+  return method === "POST" && pathname === "/v1/me/playlists";
+}
+
+function matchPlaylistItems(method, pathname) {
+  if (method !== "GET" && method !== "POST") return null;
+  const match = /^\/v1\/playlists\/([^/]+)\/items$/.exec(pathname);
+  return match ? { playlistId: match[1] } : null;
+}
+
+function trackIdFromUri(uri) {
+  if (typeof uri !== "string") return null;
+  const match = /^spotify:track:(.+)$/.exec(uri);
+  return match ? match[1] : null;
+}
+
+function apiOperation(method, pathname) {
+  if (pathname === "/v1/me" && method === "GET") return "me";
+  if (pathname === "/v1/search" && method === "GET") return "search";
+  if ((pathname === "/v1/albums" || pathname.startsWith("/v1/albums/")) && method === "GET") {
+    return "albums";
+  }
+  if (pathname === "/v1/tracks" && method === "GET") return "tracks";
+  if (matchPlaylistCreate(method, pathname)) return "playlist_create";
+  if (matchPlaylistItems(method, pathname)) {
+    return method === "POST" ? "playlist_add" : "playlist_items";
+  }
+  return null;
+}
+
+function labelMatches(designated, context) {
+  if (!context) return false;
+  const wanted = designated.trim().toLowerCase();
+  const labels = context.labels ?? [];
+  if (labels.length > 0) {
+    return labels.some((label) => label.trim().toLowerCase() === wanted);
+  }
+  return (context.playlistName ?? "").toLowerCase().includes(wanted);
+}
+
 export function createStub({
   clientId = DEFAULT_CLIENT_ID,
   clientSecret = DEFAULT_CLIENT_SECRET,
   catalog = DEFAULT_CATALOG,
+  fixtures = [],
 } = {}) {
   const data = normalizeCatalog(catalog);
   const playlists = [];
+  const triggers = normalizeFixtures(fixtures);
   let playlistSequence = 0;
+
+  function takeFault(operation, { label = null, allowedFixtures = null } = {}) {
+    const index = triggers.findIndex((trigger) => {
+      if (trigger.consumed) return false;
+      if (allowedFixtures && !allowedFixtures.includes(trigger.fixture)) return false;
+      if (trigger.operation !== null && trigger.operation !== operation) return false;
+      if (trigger.label !== null && !labelMatches(trigger.label, label)) return false;
+      return true;
+    });
+    if (index === -1) return null;
+    triggers[index].consumed = true;
+    return triggers[index];
+  }
+
+  function hasPendingFixture(fixture, operation) {
+    return triggers.some(
+      (trigger) =>
+        !trigger.consumed &&
+        trigger.fixture === fixture &&
+        (trigger.operation === null || trigger.operation === operation),
+    );
+  }
+
+  function findTrackAlbum(trackId) {
+    const track = data.tracksById.get(trackId);
+    return track ? findAlbum(data, track.albumId) : null;
+  }
+
+  function playlistContext(playlist, uris) {
+    const labels = [];
+    for (const uri of uris) {
+      const trackId = trackIdFromUri(uri);
+      const album = trackId ? findTrackAlbum(trackId) : null;
+      if (album?.label) labels.push(album.label);
+    }
+    return { labels, playlistName: playlist.name ?? "" };
+  }
+
+  function playlistItems(playlist) {
+    const items = playlist.uris.map((uri) => {
+      const id = trackIdFromUri(uri) ?? uri;
+      const track = data.tracksById.get(id);
+      const album = track ? findTrackAlbum(id) : null;
+      const payload = track
+        ? { ...trackJson(track, album), uri }
+        : { id, name: id, uri };
+      return { added_at: "1970-01-01T00:00:00Z", track: payload };
+    });
+    return {
+      items,
+      total: items.length,
+      limit: items.length,
+      offset: 0,
+    };
+  }
 
   function handleToken({ headers, body }) {
     if (!isBasicAuthorized(headers, clientId, clientSecret)) {
@@ -191,18 +459,21 @@ export function createStub({
       return json(200, {
         access_token: "dev-client-access-token",
         token_type: "Bearer",
-        expires_in: 3600,
+        expires_in: DEFAULT_EXPIRES_IN,
       });
     }
     if (grantType === "authorization_code") {
       if (!form.get("code")) {
         return json(400, { error: "invalid_request", error_description: "missing code" });
       }
+      const expiresIn = hasPendingFixture("refresh-invalid-grant", "refresh_token")
+        ? SHORT_LIVED_EXPIRES_IN
+        : DEFAULT_EXPIRES_IN;
       return json(200, {
         access_token: "dev-user-access-token",
         token_type: "Bearer",
         scope: SCOPE,
-        expires_in: 3600,
+        expires_in: expiresIn,
         refresh_token: "dev-refresh-token",
       });
     }
@@ -210,11 +481,17 @@ export function createStub({
       if (!form.get("refresh_token")) {
         return json(400, { error: "invalid_request", error_description: "missing refresh_token" });
       }
+      const fault = takeFault("refresh_token", {
+        allowedFixtures: ["refresh-invalid-grant"],
+      });
+      if (fault) {
+        return json(400, { error: "invalid_grant" });
+      }
       return json(200, {
         access_token: "dev-refreshed-access-token",
         token_type: "Bearer",
         scope: SCOPE,
-        expires_in: 3600,
+        expires_in: DEFAULT_EXPIRES_IN,
       });
     }
     return json(400, { error: "unsupported_grant_type" });
@@ -235,6 +512,10 @@ export function createStub({
   }
 
   function handleSearch({ searchParams }) {
+    const paging = parseSearchPaging(searchParams);
+    if (paging.error) return paging.error;
+    const { limit, offset } = paging;
+
     const query = searchParams.get("q") ?? "";
     const type = searchParams.get("type");
 
@@ -242,14 +523,15 @@ export function createStub({
       const isrc = query.replace(/^\s*isrc:/i, "").replaceAll('"', "").trim().toUpperCase();
       const track = data.trackByIsrc.get(isrc);
       const album = track ? findAlbum(data, track.albumId) : null;
+      const tracks = track && album ? [trackJson(track, album)] : [];
       return json(200, {
         tracks: {
-          items: track && album ? [trackJson(track, album)] : [],
-          limit: 20,
-          offset: 0,
-          total: track ? 1 : 0,
+          items: paginate(tracks, offset, limit),
+          limit,
+          offset,
+          total: tracks.length,
         },
-        albums: { items: [], limit: 20, offset: 0, total: 0 },
+        albums: { items: [], limit, offset, total: 0 },
       });
     }
 
@@ -258,63 +540,97 @@ export function createStub({
       const label = match ? findLabel(data, match[1]) : null;
       const albums = label ? label.albums.map((album) => albumJson(album)) : [];
       return json(200, {
-        albums: { items: albums, limit: 50, offset: 0, total: albums.length },
-        tracks: { items: [], limit: 20, offset: 0, total: 0 },
+        albums: {
+          items: paginate(albums, offset, limit),
+          limit,
+          offset,
+          total: albums.length,
+        },
+        tracks: { items: [], limit, offset, total: 0 },
       });
     }
 
-    return json(400, { error: "invalid_request", error_description: "unsupported search type" });
+    return apiError(400, "Unsupported search type");
   }
 
   function handleAlbums({ pathname, searchParams }) {
     if (pathname === "/v1/albums") {
-      const ids = (searchParams.get("ids") ?? "").split(",").filter(Boolean);
-      const albums = ids.map((id) => findAlbum(data, id)).filter(Boolean);
-      return json(200, { albums: albums.map((album) => albumJson(album)) });
+      const parsed = parseIds(searchParams, ALBUM_IDS_MAX);
+      if (parsed.error) return parsed.error;
+      const albums = parsed.ids.map((id) => {
+        const album = findAlbum(data, id);
+        return album ? albumJson(album) : null;
+      });
+      return json(200, { albums });
     }
 
     const id = pathname.slice("/v1/albums/".length);
     const album = findAlbum(data, id);
-    if (!album) return json(404, { error: "not_found" });
+    if (!album) return apiError(404, `Album not found: ${id}`);
     return json(200, albumJson(album));
   }
 
   function handleTracks({ searchParams }) {
-    const ids = (searchParams.get("ids") ?? "").split(",").filter(Boolean);
-    const tracks = ids
-      .map((id) => data.tracksById.get(id))
-      .filter(Boolean)
-      .map((track) => {
-        const album = findAlbum(data, track.albumId);
-        return trackJson(track, album);
-      });
+    const parsed = parseIds(searchParams, TRACK_IDS_MAX);
+    if (parsed.error) return parsed.error;
+    const tracks = parsed.ids.map((id) => {
+      const track = data.tracksById.get(id);
+      if (!track) return null;
+      const album = findAlbum(data, track.albumId);
+      return trackJson(track, album);
+    });
     return json(200, { tracks });
   }
 
-  function handlePlaylist({ method, pathname, body }) {
-    const create = /^\/v1\/users\/[^/]+\/playlists$/.exec(pathname);
-    if (create && method === "POST") {
-      const payload = body ? JSON.parse(body) : {};
+  function handlePlaylist({ method, pathname, headers, body }) {
+    if (matchPlaylistCreate(method, pathname)) {
+      if (!isJsonContentType(headers)) {
+        return apiError(400, "Content-Type must be application/json");
+      }
+      const parsed = parseJsonBody(body);
+      if (parsed.error) return parsed.error;
       playlistSequence += 1;
       const playlist = {
         id: `acceptance-playlist-${playlistSequence}`,
-        name: payload.name ?? "acceptance playlist",
+        name: parsed.value.name ?? "acceptance playlist",
         uris: [],
       };
       playlists.push(playlist);
       return json(201, { id: playlist.id, name: playlist.name });
     }
 
-    const append = /^\/v1\/playlists\/([^/]+)\/tracks$/.exec(pathname);
-    if (append && method === "POST") {
-      const playlist = playlists.find((candidate) => candidate.id === append[1]);
-      if (!playlist) return json(404, { error: "not_found" });
-      const payload = body ? JSON.parse(body) : {};
-      playlist.uris.push(...(payload.uris ?? []));
-      return json(201, {});
+    const itemsMatch = matchPlaylistItems(method, pathname);
+    if (!itemsMatch) return null;
+
+    const playlist = playlists.find((candidate) => candidate.id === itemsMatch.playlistId);
+    if (!playlist) return apiError(404, "Playlist not found");
+
+    if (method === "GET") {
+      return json(200, playlistItems(playlist));
     }
 
-    return null;
+    if (!isJsonContentType(headers)) {
+      return apiError(400, "Content-Type must be application/json");
+    }
+    const parsed = parseJsonBody(body);
+    if (parsed.error) return parsed.error;
+    const uris = Array.isArray(parsed.value.uris) ? parsed.value.uris : [];
+
+    const fault = takeFault("playlist_add", {
+      label: playlistContext(playlist, uris),
+      allowedFixtures: PLAYLIST_ADD_FIXTURES,
+    });
+    if (fault?.fixture === "quota-exceeded") return quotaError();
+    if (fault?.fixture === "playlist-add-fail") {
+      return apiError(500, "Playlist add failed");
+    }
+
+    playlist.uris.push(...uris);
+    const response = json(201, { snapshot_id: `stub-snapshot-${playlist.uris.length}` });
+    if (fault?.fixture === "playlist-add-hold") {
+      response.delayMs = fault.holdMs;
+    }
+    return response;
   }
 
   function handle({ method = "GET", url = "/", headers = {}, body = "" }) {
@@ -336,7 +652,13 @@ export function createStub({
     }
 
     if (!isBearerAuthorized(headers)) {
-      return json(401, { error: "invalid_token" });
+      return apiError(401, "Invalid access token");
+    }
+
+    const operation = apiOperation(method, pathname);
+    if (operation && operation !== "playlist_add") {
+      const fault = takeFault(operation, { allowedFixtures: QUOTA_FIXTURES });
+      if (fault) return quotaError();
     }
 
     if (pathname === "/v1/me" && method === "GET") {
@@ -355,10 +677,10 @@ export function createStub({
       return handleTracks({ searchParams });
     }
 
-    const playlist = handlePlaylist({ method, pathname, body });
+    const playlist = handlePlaylist({ method, pathname, headers, body });
     if (playlist) return playlist;
 
-    return json(404, { error: "not_found" });
+    return apiError(404, "Not found");
   }
 
   return { handle, playlists };
@@ -378,8 +700,16 @@ export function createServer({ stub = createStub() } = {}) {
         headers: request.headers,
         body,
       });
-      response.writeHead(result.status, result.headers);
-      response.end(result.body);
+      const send = () => {
+        if (response.writableEnded || response.destroyed) return;
+        response.writeHead(result.status, result.headers);
+        response.end(result.body);
+      };
+      if (result.delayMs && result.delayMs > 0) {
+        setTimeout(send, result.delayMs);
+      } else {
+        send();
+      }
     });
   });
 }
@@ -388,7 +718,8 @@ const isMain = process.argv[1] && import.meta.url === pathToFileURL(process.argv
 if (isMain) {
   const host = "127.0.0.1";
   const port = Number(process.env.SPOTIFY_STUB_PORT ?? DEFAULT_PORT);
-  createServer().listen(port, host, () => {
+  const fixtures = parseFixtures(process.env.SPOTIFY_STUB_FIXTURES);
+  createServer({ stub: createStub({ fixtures }) }).listen(port, host, () => {
     console.log(`spotify-stub listening on http://${host}:${port}`);
   });
 }
