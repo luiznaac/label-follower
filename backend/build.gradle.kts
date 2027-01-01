@@ -131,8 +131,10 @@ tasks.withType<Test> {
 }
 
 // The Docker-free verification lane. The pre-commit hook runs this: specs tagged `integration`
-// (currently just MigrationSchemaTest) are excluded, so committing never needs a Docker daemon.
-// `test` is unchanged and still runs everything — that is the CI lane, where Docker is present.
+// are excluded, so committing never needs a Docker daemon. `integrationTest` is the Docker-backed
+// lane for those specs, and `test` runs both lanes for CI (dockerPreflight + integrationTest then
+// the unit specs) — the harness config only loads in the integration JVM so its Spring extension
+// never intercepts the Docker-free specs.
 val unitTest by tasks.registering(Test::class) {
     group = "verification"
     description = "Runs the test source set with `integration`-tagged specs excluded — no Docker needed."
@@ -142,14 +144,26 @@ val unitTest by tasks.registering(Test::class) {
     useJUnitPlatform {
         excludeTags("integration")
     }
-    // Kotest 5.9 filters on its own `@Tags`, not on the JUnit platform tags `excludeTags` reads,
+    // Kotest filters on its own `@Tags`, not on the JUnit platform tags `excludeTags` reads,
     // so the same marker has to be honoured through Kotest's tag expression as well.
     systemProperty("kotest.tags", "!integration")
 }
 
-// Testcontainers only discovers an unreachable daemon once MigrationSchemaTest starts its first
-// container, which surfaces as an opaque DockerClientProviderStrategy error buried in the HTML
-// report. Probe the daemon first so the full lane fails in seconds with a message that says what
+val integrationTest by tasks.registering(Test::class) {
+    group = "verification"
+    description = "Runs integration-tagged specs against the shared Testcontainers MySQL — needs Docker."
+    testClassesDirs = sourceSets["test"].output.classesDirs
+    classpath = sourceSets["test"].runtimeClasspath
+    dependsOn(tasks.named("testClasses"))
+    useJUnitPlatform {
+        includeTags("integration")
+    }
+    systemProperty("kotest.tags", "integration")
+}
+
+// Testcontainers only discovers an unreachable daemon once a spec starts its first container,
+// which surfaces as an opaque DockerClientProviderStrategy error buried in the HTML report.
+// Probe the daemon first so the Docker-backed lanes fail in seconds with a message that says what
 // to do — including the Docker-free lane that never needs it.
 val dockerPreflight by tasks.registering {
     group = "verification"
@@ -159,7 +173,7 @@ val dockerPreflight by tasks.registering {
         fun failDockerUnavailable(reason: String, detail: String = "", cause: Throwable? = null): Nothing =
             throw GradleException(
                 """
-                The full test suite needs $reason
+                The Docker-backed test lanes need $reason
                 Make Docker available and retry, or run the Docker-free lane: ./gradlew unitTest --no-daemon
                 $detail
                 """.trimIndent(),
@@ -208,22 +222,38 @@ val dockerPreflight by tasks.registering {
     }
 }
 
-tasks.test {
+integrationTest.configure {
     dependsOn(dockerPreflight)
+    // Kotest 6 no longer scans for an AbstractProjectConfig, so the shared MySQL container
+    // extension and Spring test extension only load when the class is named here.
+    systemProperty(
+        "kotest.framework.config.fqn",
+        "com.rafaelfo.labelfollower.integration.KotestConfig",
+    )
     // Testcontainers 1.21.3's shaded docker-java speaks Docker API 1.32 by default, which
     // Docker 29+ rejects: "client version 1.32 is too old. Minimum supported API version is
     // 1.40". docker-java takes its client version from the `api.version` property, so pin it
     // to whatever the running daemon advertises instead of hardcoding a number that goes stale
-    // again. The `unitTest` lane stays Docker-free — this probe only runs on the full lane,
-    // after `dockerPreflight` has already confirmed the CLI and daemon are usable.
+    // again. The `unitTest` lane stays Docker-free — this probe only runs on the Docker-backed
+    // lane, after `dockerPreflight` has already confirmed the CLI and daemon are usable.
     doFirst {
-        val daemonApiVersion = providers.exec {
+        val daemonApiVersion = project.providers.exec {
             commandLine("docker", "version", "--format", "{{.Server.APIVersion}}")
         }.standardOutput.asText.get().trim()
         if (daemonApiVersion.isNotEmpty()) {
             systemProperty("api.version", daemonApiVersion)
         }
     }
+}
+
+tasks.test {
+    dependsOn(dockerPreflight, integrationTest)
+    // The unit-spec half of the full lane stays out of the integration JVM, where KotestConfig's
+    // Spring extension and shared MySQL container are loaded.
+    useJUnitPlatform {
+        excludeTags("integration")
+    }
+    systemProperty("kotest.tags", "!integration")
 }
 
 // Only ship the executable Spring Boot jar — skip the extra `-plain.jar`.
