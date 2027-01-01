@@ -6,8 +6,14 @@
 -- `created_at`/`updated_at` are DATETIME(6) with no DEFAULT on purpose: the application always
 -- writes them itself from the injected Clock (OurInfoGatewayImpl), never relying on the server.
 
-CREATE TABLE IF NOT EXISTS label (id INT AUTO_INCREMENT PRIMARY KEY, canonical_name VARCHAR(255) NOT NULL, created_at DATETIME(6) NOT NULL);
+CREATE TABLE IF NOT EXISTS label (id INT AUTO_INCREMENT PRIMARY KEY, canonical_name VARCHAR(255) NOT NULL, display_name VARCHAR(255) NOT NULL, created_at DATETIME(6) NOT NULL);
 ALTER TABLE label ADD CONSTRAINT label_canonical_name_unique UNIQUE (canonical_name);
+CREATE TABLE IF NOT EXISTS label_alias (id INT AUTO_INCREMENT PRIMARY KEY, label_id INT NOT NULL, alias_text VARCHAR(255) NOT NULL, alias_key VARCHAR(255) NOT NULL, created_at DATETIME(6) NOT NULL, CONSTRAINT fk_label_alias_label_id__id FOREIGN KEY (label_id) REFERENCES label(id) ON DELETE RESTRICT ON UPDATE RESTRICT);
+ALTER TABLE label_alias ADD CONSTRAINT label_alias_alias_key_unique UNIQUE (alias_key);
+CREATE TABLE IF NOT EXISTS label_owner (id INT AUTO_INCREMENT PRIMARY KEY, label_id INT NOT NULL, owner_key VARCHAR(255) NOT NULL, created_at DATETIME(6) NOT NULL, CONSTRAINT fk_label_owner_label_id__id FOREIGN KEY (label_id) REFERENCES label(id) ON DELETE RESTRICT ON UPDATE RESTRICT);
+ALTER TABLE label_owner ADD CONSTRAINT label_owner_label_id_owner_key_unique UNIQUE (label_id, owner_key);
+CREATE TABLE IF NOT EXISTS label_artist (id INT AUTO_INCREMENT PRIMARY KEY, label_id INT NOT NULL, spotify_artist_id VARCHAR(64) NOT NULL, created_at DATETIME(6) NOT NULL, CONSTRAINT fk_label_artist_label_id__id FOREIGN KEY (label_id) REFERENCES label(id) ON DELETE RESTRICT ON UPDATE RESTRICT);
+ALTER TABLE label_artist ADD CONSTRAINT label_artist_label_id_spotify_artist_id_unique UNIQUE (label_id, spotify_artist_id);
 CREATE TABLE IF NOT EXISTS label_copyright (id INT AUTO_INCREMENT PRIMARY KEY, label_id INT NOT NULL, copyright_text VARCHAR(255) NOT NULL, created_at DATETIME(6) NOT NULL, CONSTRAINT fk_label_copyright_label_id__id FOREIGN KEY (label_id) REFERENCES label(id) ON DELETE RESTRICT ON UPDATE RESTRICT);
 ALTER TABLE label_copyright ADD CONSTRAINT label_copyright_label_id_copyright_text_unique UNIQUE (label_id, copyright_text);
 CREATE TABLE IF NOT EXISTS track (id INT AUTO_INCREMENT PRIMARY KEY, spotify_id VARCHAR(64) NOT NULL, isrc VARCHAR(32) NOT NULL, `name` VARCHAR(255) NOT NULL, created_at DATETIME(6) NOT NULL);

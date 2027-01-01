@@ -5,67 +5,63 @@ import io.kotest.matchers.shouldBe
 
 class LabelTest : StringSpec({
 
-    "should not match labels with different names even when copyrights overlap" {
-        val label = Label(name = "Label 1", copyrights = setOf("2021 Label 1"))
-        val other = Label(name = "Label 2", copyrights = setOf("2021 Label 1"))
+    val label = Label(
+        canonicalName = "monstercat",
+        displayName = "Monstercat",
+        aliases = setOf("Monstercat", "Monstercat Records"),
+        ownerKeys = setOf("monstercat"),
+        artistIds = setOf("artist-1"),
+    )
 
-        label.matches(other) shouldBe false
+    "exact normalized alias match auto-admits a release" {
+        label.admits("  MONSTERCAT ") shouldBe true
+        label.admits("Monstercat Records") shouldBe true
+        label.membershipOf(reportedLabel = "MONSTERCAT", reportedOwnerKeys = emptySet()) shouldBe
+            LabelMembership.Admitted
     }
 
-    "should match labels with equal names and overlapping copyrights" {
-        val label = Label(name = "Label 1", copyrights = setOf("2021 Label 1"))
-        val other = Label(name = "Label 1", copyrights = setOf("label 1"))
-
-        label.matches(other) shouldBe true
+    "alias matching is exact and never contains or fuzzy" {
+        label.admits("Monstercat Music") shouldBe false
+        label.admits("Monster") shouldBe false
+        label.admits("Monstercat Recordings") shouldBe false
     }
 
-    "should match labels when one copyright contains the other in either direction" {
-        val label = Label(name = "Label 1", copyrights = setOf("2021 Label 1"))
-        val other = Label(name = "Label 1", copyrights = setOf("2021 LABEL 1 MUSIC"))
-
-        label.matches(other) shouldBe true
-        other.matches(label) shouldBe true
+    "exact normalized owner match only creates a confirmation candidate" {
+        label.membershipOf(reportedLabel = "Other Label", reportedOwnerKeys = setOf("MONSTERCAT")) shouldBe
+            LabelMembership.Candidate(setOf("monstercat"))
+        label.membershipOf(
+            reportedLabel = "Other Label",
+            reportedOwnerKeys = setOf("℗ 2026 Monstercat"),
+        ) shouldBe LabelMembership.Candidate(setOf("monstercat"))
     }
 
-    "should match labels when only one of multiple copyrights overlaps" {
-        val label = Label(name = "Label 1", copyrights = setOf("Something Else", "Label 1"))
-        val other = Label(name = "Label 1", copyrights = setOf("Unrelated", "label 1"))
-
-        label.matches(other) shouldBe true
+    "alias match wins over an owner match" {
+        label.membershipOf(reportedLabel = "Monstercat", reportedOwnerKeys = setOf("monstercat")) shouldBe
+            LabelMembership.Admitted
     }
 
-    "should not match labels with equal names and disjoint copyrights" {
-        val label = Label(name = "Label 1", copyrights = setOf("Label 1"))
-        val other = Label(name = "Label 1", copyrights = setOf("Label 2"))
-
-        label.matches(other) shouldBe false
+    "a release with no alias or owner match is unmatched" {
+        label.membershipOf(reportedLabel = "Unknown", reportedOwnerKeys = setOf("unknown-owner")) shouldBe
+            LabelMembership.Unmatched
     }
 
-    "should match labels with equal names when this label has no copyrights" {
-        val label = Label(name = "Label 1", copyrights = emptySet())
-        val other = Label(name = "Label 1", copyrights = setOf("Label 1"))
+    "accepting a release grows the signature additively" {
+        val grown = label.accepting(
+            AcceptedRelease(
+                reportedLabel = "Monstercat Records",
+                ownerKeys = setOf("monstercat", "new owner"),
+                artistIds = setOf("artist-2"),
+            ),
+        )
 
-        label.matches(other) shouldBe true
-    }
+        label.aliases shouldBe setOf("Monstercat", "Monstercat Records")
+        label.ownerKeys shouldBe setOf("monstercat")
+        label.artistIds shouldBe setOf("artist-1")
 
-    "should match labels with equal names when the other label has no copyrights" {
-        val label = Label(name = "Label 1", copyrights = setOf("Label 1"))
-        val other = Label(name = "Label 1", copyrights = emptySet())
-
-        label.matches(other) shouldBe true
-    }
-
-    "should match labels with equal names when both have no copyrights" {
-        val label = Label(name = "Label 1", copyrights = emptySet())
-        val other = Label(name = "Label 1", copyrights = emptySet())
-
-        label.matches(other) shouldBe true
-    }
-
-    "should not match labels with different names when both have no copyrights" {
-        val label = Label(name = "Label 1", copyrights = emptySet())
-        val other = Label(name = "Label 2", copyrights = emptySet())
-
-        label.matches(other) shouldBe false
+        grown.aliases shouldBe setOf("Monstercat", "Monstercat Records")
+        grown.ownerKeys shouldBe setOf("monstercat", "new owner")
+        grown.artistIds shouldBe setOf("artist-1", "artist-2")
+        grown.displayName shouldBe "Monstercat"
+        grown.canonicalName shouldBe "monstercat"
     }
 })

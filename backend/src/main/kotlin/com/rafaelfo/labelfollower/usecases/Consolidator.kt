@@ -32,7 +32,7 @@ class Consolidator(
         for ((label, tracks) in newTracks) {
             log.event(
                 TelemetryAttributes.LABELS_CONSOLIDATED,
-                "label.name" to label.name,
+                "label.name" to label.displayName,
                 "new_tracks.count" to tracks.size,
                 level = EventLevel.DEBUG,
             )

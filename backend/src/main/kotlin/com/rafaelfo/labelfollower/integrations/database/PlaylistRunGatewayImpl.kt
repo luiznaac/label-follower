@@ -69,7 +69,7 @@ class PlaylistRunGatewayImpl(
     }
 
     override fun createRun(label: Label, spotifyPlaylistId: String): PlaylistRun = transaction {
-        val labelId = findLabelId(label) ?: error("Label ${label.name} is not persisted")
+        val labelId = findLabelId(label) ?: error("Label ${label.displayName} is not persisted")
         if (openRunQuery(labelId).any()) {
             throw ConflictException()
         }
@@ -149,7 +149,7 @@ class PlaylistRunGatewayImpl(
     }
 
     private fun findLabelId(label: Label): EntityID<Int>? = LabelTable.selectAll()
-        .where { LabelTable.canonicalName eq label.name }
+        .where { LabelTable.canonicalName eq label.canonicalName }
         .map { it[LabelTable.id] }
         .firstOrNull()
 

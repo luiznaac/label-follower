@@ -1,6 +1,7 @@
 package com.rafaelfo.labelfollower.integrations.database
 
 import com.rafaelfo.labelfollower.models.Label
+import com.rafaelfo.labelfollower.models.LabelCanonicalization
 import com.rafaelfo.labelfollower.models.Track
 import com.rafaelfo.labelfollower.usecases.OurInfoGateway
 import org.jetbrains.exposed.v1.core.and
@@ -38,8 +39,13 @@ class OurInfoGatewayImpl(
         }
     }
 
+    override fun saveLabel(label: Label) {
+        transaction { upsertLabel(label) }
+    }
+
     override fun getLabelBy(labelName: String): Label? = transaction {
-        LabelEntity.find { LabelTable.canonicalName eq labelName }.firstOrNull()?.toModel()
+        val canonicalName = LabelCanonicalization.canonicalKey(labelName)
+        LabelEntity.find { LabelTable.canonicalName eq canonicalName }.firstOrNull()?.toModel()
     }
 
     override fun getLabels(): Set<Label> = transaction {
@@ -47,25 +53,76 @@ class OurInfoGatewayImpl(
     }
 
     private fun upsertLabel(label: Label): LabelEntity {
-        val entity = LabelEntity.find { LabelTable.canonicalName eq label.name }.firstOrNull()
+        val entity = LabelEntity.find { LabelTable.canonicalName eq label.canonicalName }.firstOrNull()
             ?: LabelEntity.new {
-                canonicalName = label.name
+                canonicalName = label.canonicalName
+                displayName = label.displayName
                 createdAt = LocalDateTime.now(clock)
             }
 
-        val existingCopyrights = LabelCopyrightEntity.find { LabelCopyrightTable.label eq entity.id }
+        addAliases(entity, label.aliases)
+        addOwners(entity, label.ownerKeys)
+        addArtists(entity, label.artistIds)
+        addCopyrights(entity, label.copyrights)
+
+        return entity
+    }
+
+    private fun addAliases(entity: LabelEntity, aliases: Set<String>) {
+        for (aliasText in aliases) {
+            val aliasKey = LabelCanonicalization.canonicalKey(aliasText)
+            val alreadyTaken = LabelAliasEntity.find { LabelAliasTable.aliasKey eq aliasKey }.any()
+            if (!alreadyTaken) {
+                LabelAliasEntity.new {
+                    label = entity
+                    this.aliasText = aliasText
+                    this.aliasKey = aliasKey
+                    createdAt = LocalDateTime.now(clock)
+                }
+            }
+        }
+    }
+
+    private fun addOwners(entity: LabelEntity, ownerKeys: Set<String>) {
+        val existing = LabelOwnerEntity.find { LabelOwnerTable.label eq entity.id }
+            .map { it.ownerKey }
+            .toSet()
+
+        for (newOwnerKey in ownerKeys - existing) {
+            LabelOwnerEntity.new {
+                label = entity
+                ownerKey = newOwnerKey
+                createdAt = LocalDateTime.now(clock)
+            }
+        }
+    }
+
+    private fun addArtists(entity: LabelEntity, artistIds: Set<String>) {
+        val existing = LabelArtistEntity.find { LabelArtistTable.label eq entity.id }
+            .map { it.spotifyArtistId }
+            .toSet()
+
+        for (newArtistId in artistIds - existing) {
+            LabelArtistEntity.new {
+                label = entity
+                spotifyArtistId = newArtistId
+                createdAt = LocalDateTime.now(clock)
+            }
+        }
+    }
+
+    private fun addCopyrights(entity: LabelEntity, copyrights: Set<String>) {
+        val existing = LabelCopyrightEntity.find { LabelCopyrightTable.label eq entity.id }
             .map { it.copyrightText }
             .toSet()
 
-        (label.copyrights - existingCopyrights).forEach { newCopyright ->
+        for (newCopyright in copyrights - existing) {
             LabelCopyrightEntity.new {
-                this.label = entity
+                label = entity
                 copyrightText = newCopyright
                 createdAt = LocalDateTime.now(clock)
             }
         }
-
-        return entity
     }
 
     private fun upsertTrack(track: Track): TrackEntity {
@@ -94,9 +151,25 @@ class OurInfoGatewayImpl(
     }
 
     private fun LabelEntity.toModel(): Label {
+        val aliases = LabelAliasEntity.find { LabelAliasTable.label eq id }
+            .map { it.aliasText }
+            .toSet()
+        val ownerKeys = LabelOwnerEntity.find { LabelOwnerTable.label eq id }
+            .map { it.ownerKey }
+            .toSet()
+        val artistIds = LabelArtistEntity.find { LabelArtistTable.label eq id }
+            .map { it.spotifyArtistId }
+            .toSet()
         val copyrights = LabelCopyrightEntity.find { LabelCopyrightTable.label eq id }
             .map { it.copyrightText }
             .toSet()
-        return Label(name = canonicalName, copyrights = copyrights)
+        return Label(
+            canonicalName = canonicalName,
+            displayName = displayName,
+            aliases = aliases,
+            ownerKeys = ownerKeys,
+            artistIds = artistIds,
+            copyrights = copyrights,
+        )
     }
 }

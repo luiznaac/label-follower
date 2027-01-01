@@ -1,5 +1,9 @@
 package com.rafaelfo.labelfollower.integrations.spotify.models
 
 data class SpotifyArtist(
-    val name: String,
+    val id: String? = null,
+    val name: String? = null,
 )
+
+internal fun Iterable<SpotifyArtist?>?.artistIds(): Set<String> =
+    (this ?: emptyList()).mapNotNull { it?.id }.filter { it.isNotBlank() }.toSet()

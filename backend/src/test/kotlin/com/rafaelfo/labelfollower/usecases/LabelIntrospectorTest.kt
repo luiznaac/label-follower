@@ -33,7 +33,7 @@ class LabelIntrospectorTest : StringSpec({
         since = Instant.parse("2026-10-01T12:00:00Z"),
         until = Instant.parse("2027-01-01T12:00:00Z"),
     )
-    val label = Label(name = "Label 1", copyrights = setOf("Copyright 1"))
+    val label = Label.seed("Label 1", copyrights = setOf("Copyright 1"))
     val track1 = Track(name = "Track 1", isrc = "AABB123", spotifyId = "1")
     val track2 = Track(name = "Track 2", isrc = "CCDD456", spotifyId = "2")
 
@@ -43,7 +43,7 @@ class LabelIntrospectorTest : StringSpec({
 
     "introspects from the carried label evidence in the configured rolling window" {
         val lookup = TrackLookup(track = track1, label = label)
-        every { ourInfoGateway.getLabelBy(label.name) } returns null
+        every { ourInfoGateway.getLabelBy(label.canonicalName) } returns null
         every { externalInfoGateway.getAlbumsFrom(label, interval) } returns setOf(
             album(id = "album-1", tracks = setOf(track1, track2)),
         )
@@ -59,10 +59,10 @@ class LabelIntrospectorTest : StringSpec({
     }
 
     "merges the carried label copyrights with the stored label" {
-        val stored = Label(name = "Label 1", copyrights = setOf("Stored Copyright"))
-        val merged = Label(name = "Label 1", copyrights = setOf("Stored Copyright", "Copyright 1"))
+        val stored = Label.seed("Label 1", copyrights = setOf("Stored Copyright"))
+        val merged = stored.copy(copyrights = stored.copyrights + label.copyrights)
         val lookup = TrackLookup(track = track1, label = label)
-        every { ourInfoGateway.getLabelBy(label.name) } returns stored
+        every { ourInfoGateway.getLabelBy(label.canonicalName) } returns stored
         every { externalInfoGateway.getAlbumsFrom(merged, interval) } returns setOf(
             album(id = "album-1", tracks = setOf(track1)),
         )
@@ -98,7 +98,7 @@ class LabelIntrospectorTest : StringSpec({
 
     "discovers new tracks from a single lookup without repeating the ISRC search" {
         val lookup = TrackLookup(track = track1, label = label)
-        every { ourInfoGateway.getLabelBy(label.name) } returns null
+        every { ourInfoGateway.getLabelBy(label.canonicalName) } returns null
         every { externalInfoGateway.getAlbumsFrom(label, interval) } returns setOf(
             album(id = "album-1", tracks = setOf(track1, track2)),
         )
@@ -129,7 +129,7 @@ class LabelIntrospectorTest : StringSpec({
             until = Instant.parse("2027-02-15T08:00:00Z"),
         )
         val lookup = TrackLookup(track = track1, label = label)
-        every { ourInfoGateway.getLabelBy(label.name) } returns null
+        every { ourInfoGateway.getLabelBy(label.canonicalName) } returns null
         every { ourInfoGateway.getTracksFrom(label) } returns emptySet()
         every { ourInfoGateway.saveTracks(any(), any()) } just Runs
         every { externalInfoGateway.getAlbumsFrom(label, interval) } returns setOf(

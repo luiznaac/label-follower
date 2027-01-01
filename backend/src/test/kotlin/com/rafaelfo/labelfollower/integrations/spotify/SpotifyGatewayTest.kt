@@ -29,7 +29,7 @@ class SpotifyGatewayTest : StringSpec({
     val spotifyAlbumGateway = mockk<SpotifyAlbumGateway>()
     val spotifyLabelGateway = mockk<SpotifyLabelGateway>()
     val gateway = SpotifyGateway(spotifyTrackGateway, spotifyAlbumGateway, spotifyLabelGateway)
-    val requestedLabel = Label(name = "Label 1", copyrights = setOf("Label 1"))
+    val requestedLabel = Label.seed("Label 1")
     val interval = CatalogInterval(
         since = Instant.parse("2021-11-01T00:00:00Z"),
         until = Instant.parse("2021-12-01T00:00:00Z"),
@@ -188,8 +188,8 @@ class SpotifyGatewayTest : StringSpec({
         }
     }
 
-    "should drop albums whose label does not match the requested label" {
-        val requested = Label(name = "Label 1", copyrights = setOf("Label 1"))
+    "admits only albums whose reported label exactly matches an accepted alias" {
+        val requested = Label.seed("Label 1")
         val matchingTrack = spotifyTrack(id = "track-1")
         val matching = spotifyAlbum(
             id = "album-1",
@@ -202,27 +202,46 @@ class SpotifyGatewayTest : StringSpec({
             label = "Label 2",
             tracks = listOf(spotifyTrack(id = "track-2")),
         )
-        val otherCopyright = spotifyAlbum(
+        val fuzzyName = spotifyAlbum(
             id = "album-3",
             releaseDate = "2021-11-15",
-            copyrights = listOf("2021 Somewhere Else"),
+            label = "Label 1 Music",
             tracks = listOf(spotifyTrack(id = "track-3")),
+        )
+        val ownerOnly = spotifyAlbum(
+            id = "album-4",
+            releaseDate = "2021-11-15",
+            label = "Label 2",
+            copyrights = listOf(SpotifyCopyrights(text = "℗ 2021 Label 1", type = "P")),
+            tracks = listOf(spotifyTrack(id = "track-4")),
+        )
+        val otherOwner = spotifyAlbum(
+            id = "album-5",
+            releaseDate = "2021-11-15",
+            copyrights = listOf(SpotifyCopyrights(text = "℗ 2021 Somewhere Else", type = "P")),
+            tracks = listOf(spotifyTrack(id = "track-5")),
         )
 
         every { spotifyLabelGateway.findAlbumsBy(requested) } returns setOf(
             spotifyAlbum(id = "album-1", releaseDate = "2021-11-15"),
             spotifyAlbum(id = "album-2", releaseDate = "2021-11-15"),
             spotifyAlbum(id = "album-3", releaseDate = "2021-11-15"),
+            spotifyAlbum(id = "album-4", releaseDate = "2021-11-15"),
+            spotifyAlbum(id = "album-5", releaseDate = "2021-11-15"),
         )
         every {
-            spotifyAlbumGateway.findAlbumsById(setOf("album-1", "album-2", "album-3"))
-        } returns setOf(matching, otherName, otherCopyright)
-        every { spotifyTrackGateway.findTracksById(setOf("track-1")) } returns setOf(matchingTrack)
+            spotifyAlbumGateway.findAlbumsById(
+                setOf("album-1", "album-2", "album-3", "album-4", "album-5"),
+            )
+        } returns setOf(matching, otherName, fuzzyName, ownerOnly, otherOwner)
+        every {
+            spotifyTrackGateway.findTracksById(setOf("track-1", "track-5"))
+        } returns setOf(matchingTrack, spotifyTrack(id = "track-5"))
 
-        gateway.getAlbumsFrom(requested, interval).flatMap { it.tracks } shouldBe
-            setOf(matchingTrack.toTrack())
+        gateway.getAlbumsFrom(requested, interval).map { it.albumId } shouldBe
+            setOf("album-1", "album-5")
 
-        verify(exactly = 1) { spotifyTrackGateway.findTracksById(setOf("track-1")) }
+        verify(exactly = 1) { spotifyTrackGateway.findTracksById(setOf("track-1", "track-5")) }
     }
 
     "should find tracks once with deduplicated ids and collapse duplicated tracks" {
@@ -260,7 +279,12 @@ class SpotifyGatewayTest : StringSpec({
             id = "album-1",
             releaseDate = "2023-06-01",
             label = "Awesome Records",
-            copyrights = listOf("2023 Awesome"),
+            copyrights = listOf(
+                SpotifyCopyrights(text = "℗ 2023 Awesome", type = "P"),
+                SpotifyCopyrights(text = "© 2023 Awesome Publishing", type = "C"),
+            ),
+            artists = listOf(SpotifyArtist(id = "album-artist", name = "Album Artist")),
+            tracks = listOf(spotifyTrack(id = "featured-track")),
         )
 
         every { spotifyTrackGateway.findTrackBy(isrc) } returns track
@@ -268,7 +292,14 @@ class SpotifyGatewayTest : StringSpec({
 
         gateway.findTrackBy(isrc) shouldBe TrackLookup(
             track = Track(name = "Track track-1", isrc = isrc, spotifyId = "track-1"),
-            label = Label(name = "Awesome", copyrights = setOf("Awesome")),
+            label = Label(
+                canonicalName = "awesome records",
+                displayName = "Awesome Records",
+                aliases = setOf("Awesome Records"),
+                ownerKeys = setOf("awesome"),
+                artistIds = setOf("album-artist", "artist-featured-track", "artist-track-1"),
+                copyrights = setOf("℗ 2023 Awesome", "© 2023 Awesome Publishing"),
+            ),
         )
 
         verify(exactly = 1) {
@@ -297,7 +328,7 @@ private fun spotifyTrack(
 ) = SpotifyTrack(
     id = id,
     name = name,
-    artists = setOf(SpotifyArtist(name = "Artist $id")),
+    artists = setOf(SpotifyArtist(id = "artist-$id", name = "Artist $id")),
     album = null,
     external_ids = SpotifyExternalIds(isrc = isrc),
 )
@@ -306,13 +337,15 @@ private fun spotifyAlbum(
     id: String,
     releaseDate: String,
     label: String = "Label 1",
-    copyrights: List<String> = listOf("2023 Label 1"),
+    artists: List<SpotifyArtist?> = emptyList(),
+    copyrights: List<SpotifyCopyrights> = listOf(SpotifyCopyrights(text = "℗ 2023 Label 1", type = "P")),
     albumType: String = "album",
     tracks: List<SpotifyTrack> = emptyList(),
 ) = SpotifyAlbum(
     id = id,
     name = "Album $id",
-    copyrights = copyrights.map { SpotifyCopyrights(text = it) },
+    artists = artists,
+    copyrights = copyrights,
     tracks = TrackItems(items = tracks, limit = null, offset = null, total = null),
     label = label,
     release_date = releaseDate,

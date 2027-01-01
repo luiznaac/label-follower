@@ -22,6 +22,8 @@ data class SpotifyTrack(
 
     fun requireAlbumId(): String =
         album?.requireId() ?: throw UpstreamInvalidPayloadException()
+
+    internal fun artistIds(): Set<String> = artists.artistIds()
 }
 
 data class SpotifyExternalIds(

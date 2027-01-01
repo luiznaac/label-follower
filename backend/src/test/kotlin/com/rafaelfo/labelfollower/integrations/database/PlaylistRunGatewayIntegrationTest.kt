@@ -37,7 +37,7 @@ class PlaylistRunGatewayIntegrationTest : StringSpec({
         run.playlistId shouldBe "playlist-1"
         run.claimedAt shouldNotBe null
         runs.findOpenRun(label)?.id shouldBe run.id
-        runs.findOpenRun(Label(name = "Unknown", copyrights = emptySet())) shouldBe null
+        runs.findOpenRun(Label.seed("Unknown")) shouldBe null
 
         shouldThrow<ConflictException> {
             runs.createRun(label, "playlist-duplicate")
@@ -176,7 +176,7 @@ class PlaylistRunGatewayIntegrationTest : StringSpec({
 })
 
 private suspend fun seedLabel(name: String): Label {
-    val label = Label(name = name, copyrights = emptySet())
+    val label = Label.seed(name)
     getBean<OurInfoGateway>().saveTracks(tracks = emptySet(), label = label)
     return label
 }
