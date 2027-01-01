@@ -13,32 +13,27 @@ class SpotifyLabelGateway(
     private val spotifyHttpClient: SpotifyHttpClient,
 ) {
 
-    fun findAlbumsBy(label: Label): Set<SpotifyAlbum> {
-        return getAlbums(0, label)
-    }
+    fun findAlbumsBy(label: Label): Set<SpotifyAlbum> = getAlbums(0, label)
 
     private fun getAlbums(startingOffset: Int, label: Label): Set<SpotifyAlbum> {
         val response = spotifyHttpClient.get(
             url = spotifyConfig.apiUri,
             path = "v1/search",
             headers = mapOf("Authorization" to "Bearer ${spotifyAuth.getToken()}"),
-            queryParameters = mapOf(
-                "q" to "label:\"${label.name}\"",
-                "type" to "album",
-                "limit" to LIMIT.toString(),
-                "offset" to startingOffset.toString(),
+            queryParameters = spotifySearchQuery(
+                query = "label:\"${label.name}\"",
+                type = SpotifySearchType.ALBUM,
+                offset = startingOffset,
             ),
         ).parsedBody<SearchResponse>()
 
-        if (response.albums.total > startingOffset + LIMIT && startingOffset + LIMIT < 1000) {
-            val nextOffset = startingOffset + LIMIT
-            return getAlbums(nextOffset, label) + response.albums.items
+        val albums = response.albums
+        val items = albums?.items.nonNullElements()
+        val nextOffset = nextSearchOffset(startingOffset, albums?.total ?: 0)
+        return if (nextOffset != null) {
+            getAlbums(nextOffset, label) + items
+        } else {
+            items.toSet()
         }
-
-        return response.albums.items.toSet()
-    }
-
-    companion object {
-        private const val LIMIT = 50
     }
 }
