@@ -21,7 +21,10 @@ class Consolidator(
         ourInfoGateway.getLabels()
             .associateWith { labelIntrospector.discoverNewTracksFrom(it) }
             .filter { it.value.isNotEmpty() }
-            .onEach { userPlaylistGateway.createPlaylistWith(it.key, it.value) }
+            .onEach { (label, tracks) ->
+                val playlistId = userPlaylistGateway.createPlaylist(label)
+                userPlaylistGateway.addTracks(playlistId, tracks)
+            }
             .also { notify(it) }
     }
 

@@ -5,5 +5,9 @@ import com.rafaelfo.labelfollower.models.Track
 
 interface UserInfoGateway {
 
-    fun createPlaylistWith(label: Label, tracks: Set<Track>)
+    fun createPlaylist(label: Label): String
+
+    fun addTracks(playlistId: String, tracks: Set<Track>)
+
+    fun readPlaylistTrackIds(playlistId: String): Set<String>
 }
