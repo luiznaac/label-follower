@@ -1,13 +1,12 @@
 package com.rafaelfo.labelfollower.integrations.spotify
 
-import com.google.gson.GsonBuilder
-import com.rafaelfo.labelfollower.integrations.httputils.RafaHttp
+import com.rafaelfo.labelfollower.integrations.httputils.toJson
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.shouldBe
 import io.mockk.clearMocks
-import io.mockk.coEvery
-import io.mockk.coVerify
+import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
 import okhttp3.Response
 import okhttp3.ResponseBody
 import java.time.Clock
@@ -17,59 +16,53 @@ import java.util.Base64
 class SpotifyAuthTest : StringSpec({
 
     val spotifyConfig = spotifyConfig()
-    val rafaHttp = mockk<RafaHttp>()
+    val spotifyHttpClient = mockk<SpotifyHttpClient>()
     val clock = mockk<Clock>().also {
-        coEvery { it.instant() } returns now()
+        every { it.instant() } returns now()
     }
-    var auth = SpotifyAuth(spotifyConfig, rafaHttp, clock)
-
-    val gson = GsonBuilder().create()
+    var auth = SpotifyAuth(spotifyConfig, spotifyHttpClient, clock)
 
     beforeEach {
-        clearMocks(rafaHttp)
-        auth = SpotifyAuth(spotifyConfig, rafaHttp, clock)
+        clearMocks(spotifyHttpClient)
+        auth = SpotifyAuth(spotifyConfig, spotifyHttpClient, clock)
     }
 
     "should correctly get token" {
         val expectedToken = "THIS_IS_MY_TOKEN"
-        val response = mockk<Response>()
-        val body = mockk<ResponseBody>()
-        coEvery { response.body } returns body
-        coEvery { body.string() } returns gson.toJson(authResponse(expectedToken))
-        coEvery { rafaHttp.post(any(), any(), any(), any()) } returns response
+        val response = mockResponse(authResponse(expectedToken).toJson())
+        every { spotifyHttpClient.post(any(), any(), any(), any(), any()) } returns response
 
         auth.getToken() shouldBe expectedToken
-        coVerify(exactly = 1) {
-            rafaHttp.post(
+        verify(exactly = 1) {
+            spotifyHttpClient.post(
                 url = spotifyConfig.authUri,
                 formBody = mapOf("grant_type" to "client_credentials"),
                 headers = mapOf(
                     "Content-Type" to "application/x-www-form-urlencoded",
                     "Authorization" to buildAuthHeader(spotifyConfig.clientId, spotifyConfig.clientSecret),
                 ),
+                tokenRequest = true,
             )
         }
     }
 
     "should not get token if token is already set" {
         val expectedToken = "THIS_IS_MY_TOKEN_2"
-        val response = mockk<Response>()
-        val body = mockk<ResponseBody>()
-        coEvery { response.body } returns body
-        coEvery { body.string() } returns gson.toJson(authResponse(expectedToken))
-        coEvery { rafaHttp.post(any(), any(), any(), any()) } returns response
+        val response = mockResponse(authResponse(expectedToken).toJson())
+        every { spotifyHttpClient.post(any(), any(), any(), any(), any()) } returns response
 
         auth.getToken() shouldBe expectedToken
         auth.getToken() shouldBe expectedToken
 
-        coVerify(exactly = 1) {
-            rafaHttp.post(
+        verify(exactly = 1) {
+            spotifyHttpClient.post(
                 url = spotifyConfig.authUri,
                 formBody = mapOf("grant_type" to "client_credentials"),
                 headers = mapOf(
                     "Content-Type" to "application/x-www-form-urlencoded",
                     "Authorization" to buildAuthHeader(spotifyConfig.clientId, spotifyConfig.clientSecret),
                 ),
+                tokenRequest = true,
             )
         }
     }
@@ -77,32 +70,43 @@ class SpotifyAuthTest : StringSpec({
     "should get new token if token is expired" {
         val expectedToken1 = "THIS_IS_MY_TOKEN_1"
         val expectedToken2 = "THIS_IS_MY_TOKEN_2"
-        val response = mockk<Response>()
-        val body = mockk<ResponseBody>()
-        coEvery { response.body } returns body
-        coEvery { body.string() } returnsMany listOf(
-            gson.toJson(authResponse(expectedToken1)),
-            gson.toJson(authResponse(expectedToken2)),
+        val response = mockResponse(
+            authResponse(expectedToken1).toJson(),
+            authResponse(expectedToken2).toJson(),
         )
-        coEvery { rafaHttp.post(any(), any(), any(), any()) } returns response
+        every { spotifyHttpClient.post(any(), any(), any(), any(), any()) } returns response
 
         auth.getToken() shouldBe expectedToken1
 
-        coEvery { clock.instant() } returns now().plusSeconds(3601)
+        every { clock.instant() } returns now().plusSeconds(3601)
         auth.getToken() shouldBe expectedToken2
 
-        coVerify(exactly = 2) {
-            rafaHttp.post(
+        verify(exactly = 2) {
+            spotifyHttpClient.post(
                 url = spotifyConfig.authUri,
                 formBody = mapOf("grant_type" to "client_credentials"),
                 headers = mapOf(
                     "Content-Type" to "application/x-www-form-urlencoded",
                     "Authorization" to buildAuthHeader(spotifyConfig.clientId, spotifyConfig.clientSecret),
                 ),
+                tokenRequest = true,
             )
         }
     }
 })
+
+private fun mockResponse(vararg json: String): Response {
+    val body = mockk<ResponseBody>()
+    if (json.size == 1) {
+        every { body.string() } returns json.single()
+    } else {
+        every { body.string() } returnsMany json.toList()
+    }
+    val response = mockk<Response>()
+    every { response.isSuccessful } returns true
+    every { response.body } returns body
+    return response
+}
 
 private fun authResponse(expectedToken: String) = AuthResponseForTest(
     access_token = expectedToken,

@@ -34,7 +34,7 @@ Module → key files → seam index for the `backend/` lane, plus the app entry 
 ### `models` — domain data
 **Purpose**: plain Kotlin data classes with no framework annotations.
 **Files**: `backend/src/main/kotlin/com/rafaelfo/labelfollower/models/Label.kt`, `models/Track.kt`
-**Seam(s)**: **`Label.matches(...)`** (`models/Label.kt`) is the label-identity rule — name equality plus copyright overlap (case-insensitive) — shared by the Spotify adapter and persistence; changing it affects both sides. `LayeringTest` keeps `models/` free of Spring, Exposed, OkHttp and Gson.
+**Seam(s)**: **`Label.matches(...)`** (`models/Label.kt`) is the label-identity rule — name equality plus copyright overlap (case-insensitive) — shared by the Spotify adapter and persistence; changing it affects both sides. `LayeringTest` keeps `models/` free of Spring, Exposed, OkHttp and Jackson.
 
 ### `integrations/database` — Exposed adapter
 **Purpose**: implements `OurInfoGateway` against MySQL via Exposed.
@@ -46,11 +46,12 @@ Module → key files → seam index for the `backend/` lane, plus the app entry 
 
 ### `integrations/spotify` — Spotify adapters
 **Purpose**: implements `ExternalInfoGateway` and `UserInfoGateway` against the real Spotify API.
-**Files**: `backend/src/main/kotlin/com/rafaelfo/labelfollower/integrations/spotify/{SpotifyGateway,SpotifyAlbumGateway,SpotifyTrackGateway,SpotifyLabelGateway,SpotifyUserPlaylistGateway,SpotifyAuth,SpotifyUserAuth,SpotifyConfig}.kt`; `integrations/spotify/models/*`, `integrations/spotify/responses/*`
+**Files**: `backend/src/main/kotlin/com/rafaelfo/labelfollower/integrations/spotify/{SpotifyGateway,SpotifyAlbumGateway,SpotifyTrackGateway,SpotifyLabelGateway,SpotifyUserPlaylistGateway,SpotifyHttpClient,Sleeper,JitterSource,SpotifyAuth,SpotifyUserAuth,SpotifyConfig}.kt`; `integrations/spotify/models/*`, `integrations/spotify/responses/*`
 **Seam(s)**:
 - **`SpotifyGateway` → `ExternalInfoGateway`** (`SpotifyGateway.kt`) — composes the album/track/label gateways; Spotify JSON models stay inside this package.
+- **`SpotifyHttpClient` → `RafaHttp`** (`SpotifyHttpClient.kt`, `Sleeper.kt`, `JitterSource.kt`) — the adapter-local retry/status policy: safe GETs retry up to three total attempts with exponential full jitter on 5xx/transport errors; 429 honours a ≤5s `Retry-After` inside the same budget while `QUOTA_EXCEEDED` fails fast; writes are never retried; added wait is capped at 10s per call and all statuses map to the bounded domain error classes (`permission_denied`, `unauthenticated`, `upstream_error`; parse failures become `upstream_invalid_payload` in `ResponseHelpers`). Every Spotify gateway and auth flow calls this client, never `RafaHttp` directly.
 - **`SpotifyUserPlaylistGateway` → `UserInfoGateway`** (`SpotifyUserPlaylistGateway.kt`) — creates the playlist in chunks and names it from the label; chunk size and name format are adapter-local.
-- **`SpotifyAuth` / `SpotifyUserAuth`** — client-credentials vs user-token exchange and refresh; change both together when the auth flow moves.
+- **`SpotifyAuth` / `SpotifyUserAuth`** — client-credentials vs user-token exchange and refresh; both mark token-endpoint calls `tokenRequest = true` so credential rejection maps to `unauthenticated`; change both together when the auth flow moves.
 
 ### `config/telemetry` — OpenTelemetry wiring
 **Purpose**: the composition-root seam for logs and metrics. It builds the OTel SDK from `TelemetrySettings`, installs the Logback appender, pins the metric views, redacts MDC, renders the prod JSON record, binds `request.id` and emits the single 4xx/5xx boundary record.
@@ -61,9 +62,9 @@ Module → key files → seam index for the `backend/` lane, plus the app entry 
 - **Redaction** (`RedactingMdcFilter.kt`) — one Logback `TurboFilter` ahead of both appenders, so the OTLP record and the stdout line cannot diverge.
 
 ### `integrations/httputils` — shared HTTP wrapper
-**Purpose**: the small OkHttp wrapper and response helpers every Spotify gateway uses.
+**Purpose**: the single-attempt OkHttp transport, the shared Jackson mapper, and the response helpers every Spotify gateway uses.
 **Files**: `backend/src/main/kotlin/com/rafaelfo/labelfollower/integrations/httputils/{RafaHttp,ResponseHelpers,OkHttpConfig,RequestIdInterceptor}.kt`
-**Seam(s)**: **`RafaHttp`** is the single request/parse helper; changing its interface touches every Spotify gateway. It must never be imported from `usecases/` or `models/` (`LayeringTest`). **`OkHttpConfig`** owns the one shared `Call.Factory`: the OkHttp instrumentation records `http.client.request.duration` and `RequestIdInterceptor` propagates `request.id` from MDC.
+**Seam(s)**: **`RafaHttp`** is the single-attempt transport (no retry; JSON writes carry `Content-Type: application/json; charset=utf-8`); **`ResponseHelpers`** owns the one shared Jackson `JsonMapper` for inbound parsing and outbound JSON, checks `isSuccessful` before parsing and maps parse/missing-field failures to `upstream_invalid_payload`; changing either interface touches every Spotify gateway. It must never be imported from `usecases/` or `models/` (`LayeringTest`). **`OkHttpConfig`** owns the one shared `Call.Factory` with per-attempt timeouts (connect 10s / read 15s / write 15s / call 30s) and transport-level retry disabled, so the OkHttp instrumentation records `http.client.request.duration` and `RequestIdInterceptor` propagates `request.id` from MDC while `SpotifyHttpClient` owns the retry budget.
 
 ### `application` and `config` — boot and infrastructure
 **Purpose**: the Spring Boot entry, the profile/config beans, and the Flyway migration tooling.

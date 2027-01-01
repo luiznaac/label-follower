@@ -7,6 +7,7 @@ import okhttp3.Call
 import okhttp3.FormBody
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
@@ -34,7 +35,7 @@ class RafaHttp(
             }
             post(
                 if (body.isNotEmpty()) {
-                    body.toJson().toRequestBody()
+                    body.toJson().toRequestBody(JSON_MEDIA_TYPE)
                 } else {
                     formBody.toRequestBody()
                 }
@@ -79,6 +80,8 @@ internal fun buildRequestUrl(url: String, path: String, queryParameters: Map<Str
         build()
     }
 }
+
+private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
 
 private fun Map<String, String>.toRequestBody() =
     FormBody.Builder().run {
