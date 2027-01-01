@@ -12,6 +12,7 @@ data class SpotifyAlbum(
     val tracks: TrackItems? = null,
     val label: String? = null,
     val release_date: String? = null,
+    val album_type: String? = null,
 ) {
 
     fun toLabel() = Label(
@@ -24,6 +25,10 @@ data class SpotifyAlbum(
 
     fun requireId(): String = id.requiredPayloadField()
 
+    fun requireName(): String = name.requiredPayloadField()
+
+    fun requireAlbumType(): String = album_type.requiredPayloadField()
+
     fun requireReleaseDate(): String = release_date.requiredPayloadField()
 
     fun requireTrackItems(): List<SpotifyTrack> =
@@ -31,6 +36,8 @@ data class SpotifyAlbum(
 
     fun requireIdReleaseDateAndTracks(): SpotifyAlbum = also {
         requireId()
+        requireName()
+        requireAlbumType()
         requireReleaseDate()
         requireTrackItems()
     }

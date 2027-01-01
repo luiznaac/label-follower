@@ -1,65 +1,159 @@
 package com.rafaelfo.labelfollower.usecases
 
+import com.rafaelfo.labelfollower.models.Album
+import com.rafaelfo.labelfollower.models.CatalogInterval
 import com.rafaelfo.labelfollower.models.Label
+import com.rafaelfo.labelfollower.models.ReleaseDate
 import com.rafaelfo.labelfollower.models.Track
+import com.rafaelfo.labelfollower.models.TrackLookup
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.shouldBe
 import io.mockk.Runs
 import io.mockk.clearMocks
-import io.mockk.coEvery
-import io.mockk.coVerify
+import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
+import io.mockk.verify
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneOffset
 
 class LabelIntrospectorTest : StringSpec({
 
     val externalInfoGateway = mockk<ExternalInfoGateway>()
     val ourInfoGateway = mockk<OurInfoGateway>()
-    val introspector = LabelIntrospector(externalInfoGateway, ourInfoGateway)
+    val clock = Clock.fixed(Instant.parse("2027-01-01T12:00:00Z"), ZoneOffset.UTC)
+    val introspector = LabelIntrospector(
+        externalInfoGateway = externalInfoGateway,
+        ourInfoGateway = ourInfoGateway,
+        catalogWindow = CatalogWindow.parse("P3M"),
+        clock = clock,
+    )
+    val interval = CatalogInterval(
+        since = Instant.parse("2026-10-01T12:00:00Z"),
+        until = Instant.parse("2027-01-01T12:00:00Z"),
+    )
+    val label = Label(name = "Label 1", copyrights = setOf("Copyright 1"))
+    val track1 = Track(name = "Track 1", isrc = "AABB123", spotifyId = "1")
+    val track2 = Track(name = "Track 2", isrc = "CCDD456", spotifyId = "2")
 
     afterEach {
         clearMocks(externalInfoGateway, ourInfoGateway)
     }
 
-    "should correctly get label from track and search for tracks" {
-        val label = Label(name = "Label 1", copyrights = setOf("Copyrigth 1"))
-        val track1 = Track(name = "Track 1", isrc = "AABB123", spotifyId = "1")
-        val track2 = Track(name = "Track 2", isrc = "CCDD456", spotifyId = "2")
+    "introspects from the carried label evidence in the configured rolling window" {
+        val lookup = TrackLookup(track = track1, label = label)
+        every { ourInfoGateway.getLabelBy(label.name) } returns null
+        every { externalInfoGateway.getAlbumsFrom(label, interval) } returns setOf(
+            album(id = "album-1", tracks = setOf(track1, track2)),
+        )
 
-        coEvery { externalInfoGateway.getLabel(any()) } returns label
-        coEvery { externalInfoGateway.getTracksFrom(any()) } returns setOf(track1, track2)
-        coEvery { ourInfoGateway.getLabelBy(any()) } returns null
+        introspector.introspectFrom(lookup) shouldBe setOf(track1, track2)
 
-        introspector.introspectFrom(track1) shouldBe setOf(track1, track2)
-
-        coVerify(exactly = 1) {
-            externalInfoGateway.getLabel(track1.isrc)
-            externalInfoGateway.getTracksFrom(label)
+        verify(exactly = 1) {
+            externalInfoGateway.getAlbumsFrom(label, interval)
+        }
+        verify(exactly = 0) {
+            externalInfoGateway.findTrackBy(any())
         }
     }
 
-    "should correctly get new tracks from label" {
-        val label = Label(name = "Label 1", copyrights = setOf("Copyrigth 1"))
+    "merges the carried label copyrights with the stored label" {
+        val stored = Label(name = "Label 1", copyrights = setOf("Stored Copyright"))
+        val merged = Label(name = "Label 1", copyrights = setOf("Stored Copyright", "Copyright 1"))
+        val lookup = TrackLookup(track = track1, label = label)
+        every { ourInfoGateway.getLabelBy(label.name) } returns stored
+        every { externalInfoGateway.getAlbumsFrom(merged, interval) } returns setOf(
+            album(id = "album-1", tracks = setOf(track1)),
+        )
+
+        introspector.introspectFrom(lookup) shouldBe setOf(track1)
+
+        verify(exactly = 1) {
+            externalInfoGateway.getAlbumsFrom(merged, interval)
+        }
+    }
+
+    "discovers new tracks from a label in the shared rolling window" {
         val alreadyFoundTrack1 = Track(name = "Track 1", isrc = "AABB123", spotifyId = "1")
         val alreadyFoundTrack2 = Track(name = "Track 2", isrc = "ZZYY543", spotifyId = "2")
         val newTrack1 = Track(name = "Track 3", isrc = "CCDD456", spotifyId = "3")
         val newTrack2 = Track(name = "Track 4", isrc = "GGJJ987", spotifyId = "4")
 
-        coEvery { externalInfoGateway.getTracksFrom(any()) } returns setOf(
-            alreadyFoundTrack1,
-            alreadyFoundTrack2,
-            newTrack1,
-            newTrack2
+        every { externalInfoGateway.getAlbumsFrom(label, interval) } returns setOf(
+            album(id = "album-1", tracks = setOf(alreadyFoundTrack1, newTrack1)),
+            album(id = "album-2", tracks = setOf(alreadyFoundTrack2, newTrack2)),
         )
-        coEvery { ourInfoGateway.getTracksFrom(any()) } returns setOf(alreadyFoundTrack1, alreadyFoundTrack2)
-        coEvery { ourInfoGateway.saveTracks(any(), any()) } just Runs
+        every { ourInfoGateway.getTracksFrom(label) } returns setOf(alreadyFoundTrack1, alreadyFoundTrack2)
+        every { ourInfoGateway.saveTracks(any(), any()) } just Runs
 
         introspector.discoverNewTracksFrom(label) shouldBe setOf(newTrack1, newTrack2)
 
-        coVerify(exactly = 1) {
-            externalInfoGateway.getTracksFrom(label)
+        verify(exactly = 1) {
+            externalInfoGateway.getAlbumsFrom(label, interval)
             ourInfoGateway.getTracksFrom(label)
             ourInfoGateway.saveTracks(setOf(newTrack1, newTrack2), label)
         }
     }
+
+    "discovers new tracks from a single lookup without repeating the ISRC search" {
+        val lookup = TrackLookup(track = track1, label = label)
+        every { ourInfoGateway.getLabelBy(label.name) } returns null
+        every { externalInfoGateway.getAlbumsFrom(label, interval) } returns setOf(
+            album(id = "album-1", tracks = setOf(track1, track2)),
+        )
+        every { ourInfoGateway.getTracksFrom(label) } returns setOf(track1)
+        every { ourInfoGateway.saveTracks(any(), any()) } just Runs
+
+        introspector.discoverNewTracksFrom(lookup) shouldBe setOf(track2)
+
+        verify(exactly = 1) {
+            externalInfoGateway.getAlbumsFrom(label, interval)
+            ourInfoGateway.saveTracks(setOf(track2), label)
+        }
+        verify(exactly = 0) {
+            externalInfoGateway.findTrackBy(any())
+        }
+    }
+
+    "resolve the same rolling window per read from the injected clock" {
+        val mutableClock = MutableClock(Instant.parse("2027-01-01T12:00:00Z"))
+        val clockedIntrospector = LabelIntrospector(
+            externalInfoGateway = externalInfoGateway,
+            ourInfoGateway = ourInfoGateway,
+            catalogWindow = CatalogWindow.parse("P3M"),
+            clock = mutableClock,
+        )
+        val laterInterval = CatalogInterval(
+            since = Instant.parse("2026-11-15T08:00:00Z"),
+            until = Instant.parse("2027-02-15T08:00:00Z"),
+        )
+        val lookup = TrackLookup(track = track1, label = label)
+        every { ourInfoGateway.getLabelBy(label.name) } returns null
+        every { ourInfoGateway.getTracksFrom(label) } returns emptySet()
+        every { ourInfoGateway.saveTracks(any(), any()) } just Runs
+        every { externalInfoGateway.getAlbumsFrom(label, interval) } returns setOf(
+            album(id = "album-1", tracks = setOf(track1)),
+        )
+        every { externalInfoGateway.getAlbumsFrom(label, laterInterval) } returns setOf(
+            album(id = "album-2", tracks = setOf(track2)),
+        )
+
+        clockedIntrospector.introspectFrom(lookup) shouldBe setOf(track1)
+        mutableClock.now = Instant.parse("2027-02-15T08:00:00Z")
+        clockedIntrospector.discoverNewTracksFrom(label) shouldBe setOf(track2)
+
+        verify(exactly = 1) {
+            externalInfoGateway.getAlbumsFrom(label, interval)
+            externalInfoGateway.getAlbumsFrom(label, laterInterval)
+        }
+    }
 })
+
+private fun album(id: String, tracks: Set<Track>) = Album(
+    albumId = id,
+    name = "Album $id",
+    releaseDate = ReleaseDate.parse("2026-12-01"),
+    albumType = "album",
+    tracks = tracks,
+)

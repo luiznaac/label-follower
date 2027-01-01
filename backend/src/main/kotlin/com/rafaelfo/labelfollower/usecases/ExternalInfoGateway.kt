@@ -1,13 +1,13 @@
 package com.rafaelfo.labelfollower.usecases
 
+import com.rafaelfo.labelfollower.models.Album
+import com.rafaelfo.labelfollower.models.CatalogInterval
 import com.rafaelfo.labelfollower.models.Label
-import com.rafaelfo.labelfollower.models.Track
+import com.rafaelfo.labelfollower.models.TrackLookup
 
 interface ExternalInfoGateway {
 
-    fun getLabel(isrc: String): Label
+    fun findTrackBy(isrc: String): TrackLookup?
 
-    fun findTrackBy(isrc: String): Track?
-
-    fun getTracksFrom(label: Label): Set<Track>
+    fun getAlbumsFrom(label: Label, interval: CatalogInterval): Set<Album>
 }
