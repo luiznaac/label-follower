@@ -29,11 +29,7 @@ class TrackRecordingGatewayImpl(
 
     override fun recordAlbum(canonicalKey: String, album: Album) {
         transaction {
-            val labelId = LabelTable.selectAll()
-                .where { LabelTable.canonicalName eq canonicalKey }
-                .map { it[LabelTable.id] }
-                .firstOrNull()
-                ?: error("Label $canonicalKey is not persisted")
+            val labelId = requireLabelId(canonicalKey)
             val albumId = upsertAlbum(album)
             for (track in album.tracks) {
                 val trackId = upsertTrack(track).id
@@ -42,6 +38,21 @@ class TrackRecordingGatewayImpl(
             }
         }
     }
+
+    override fun recordTracks(canonicalKey: String, tracks: Set<Track>) {
+        transaction {
+            val labelId = requireLabelId(canonicalKey)
+            for (track in tracks) {
+                linkLabelTrack(labelId, upsertTrack(track).id)
+            }
+        }
+    }
+
+    private fun requireLabelId(canonicalKey: String): EntityID<Int> = LabelTable.selectAll()
+        .where { LabelTable.canonicalName eq canonicalKey }
+        .map { it[LabelTable.id] }
+        .firstOrNull()
+        ?: error("Label $canonicalKey is not persisted")
 
     private fun upsertTrack(track: Track): TrackEntity =
         TrackEntity.find { TrackTable.isrc eq track.isrc }.firstOrNull()

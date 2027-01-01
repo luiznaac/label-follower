@@ -10,8 +10,8 @@ Module → key files → seam index for the `frontend/` lane, plus the app entry
 **Files**: `frontend/src/api/client.ts`, `frontend/src/api/types.ts`, `frontend/src/api/queries.ts`
 **Seam(s)**:
 
-- **DTO mirror** (`api/types.ts`) — mirrors `backend/.../models/Track.kt` and the JSON returned by `backend/.../api/*Controller.kt` (camelCase, no `@JsonProperty`); one alias per endpoint (`TrackLookupResponse`, `LabelCatalogResponse`, `DiscoverNewTracksResponse`, `ConsolidateResponse`, `SpotifyStatusResponse`, `ExchangeCodeRequest`, `LabelCandidate`/`LabelCandidatesResponse`, `ConfirmCandidateRequest`) plus the RFC 9457 `ProblemDetail` error mirror (`code`, optional `outcomes`). A backend DTO change edits this file in the same commit.
-- **Fetch adapter** (`api/client.ts`) — `BASE` is `VITE_API_BASE ?? "/api"`; `ApiError` carries `status`, the bounded `code` and the message parsed from the ProblemDetail (`detail ?? title ?? statusText` via `lib/problem.ts`); `request<T>` guards `204` and empty bodies (the `/consolidate` endpoint returns no body); `getCandidates` defaults to `status=pending`, and `confirmCandidate`/`rejectCandidate` issue the per-candidate 204 requests.
+- **DTO mirror** (`api/types.ts`) — mirrors `backend/.../models/Track.kt` and the JSON returned by `backend/.../api/*Controller.kt` (camelCase, no `@JsonProperty`); one alias per endpoint (`TrackLookupResponse`, `LabelCatalogResponse`, `DiscoverNewTracksResponse`, `ConsolidateResponse`, `SpotifyStatusResponse`, `ExchangeCodeRequest`, `LabelCandidate`/`LabelCandidatesResponse`, `ConfirmCandidateRequest`) plus the consolidated per-label outcome mirror (`ConsolidateOutcome`, `ConsolidateStage`, `ConsolidateOutcomeError`) and the RFC 9457 `ProblemDetail` error mirror (`code`, optional `outcomes`). A backend DTO change edits this file in the same commit.
+- **Fetch adapter** (`api/client.ts`) — `BASE` is `VITE_API_BASE ?? "/api"`; `ApiError` carries `status`, the bounded `code`, the optional consolidation `outcomes` and the message parsed from the ProblemDetail (`detail ?? title ?? statusText` via `lib/problem.ts`); `request<T>` guards `204` and empty bodies; `getCandidates` defaults to `status=pending`, and `confirmCandidate`/`rejectCandidate` issue the per-candidate 204 requests.
 - **Query seam** (`api/queries.ts`) — the `keys` factory (`track`, `labelCatalog`, `spotifyStatus`, `candidates`) is the cache contract; `useTrack`/`useLabelCatalog` normalize and gate the ISRC before firing, `useDiscoverNewTracks` invalidates the label catalogue, the Spotify status/exchange/disconnect mutations invalidate `keys.spotifyStatus`, and `useConfirmCandidate`/`useRejectCandidate` invalidate the candidate cache prefix after each per-candidate request.
 
 ### `src/pages` — routed screens
@@ -37,13 +37,14 @@ Module → key files → seam index for the `frontend/` lane, plus the app entry
 
 ### `src/lib` — pure helpers and the Spotify redirect
 
-**Purpose**: the unit-tested ISRC/candidate helpers plus the client-side start of the Spotify authorization flow.
-**Files**: `frontend/src/lib/isrc.ts`, `lib/isrc.test.ts`, `lib/problem.ts`, `lib/problem.test.ts`, `lib/candidates.ts`, `lib/candidates.test.ts`, `lib/spotifyAuth.ts`
+**Purpose**: the unit-tested ISRC/candidate helpers, ProblemDetail and consolidation outcome mapping, plus the client-side start of the Spotify authorization flow.
+**Files**: `frontend/src/lib/isrc.ts`, `lib/isrc.test.ts`, `lib/problem.ts`, `lib/problem.test.ts`, `lib/consolidate.ts`, `lib/consolidate.test.ts`, `lib/candidates.ts`, `lib/candidates.test.ts`, `lib/spotifyAuth.ts`
 **Seam(s)**:
 
 - **ISRC rule** (`lib/isrc.ts`) — `ISRC_RE` (`^[A-Z]{2}[A-Z0-9]{3}[0-9]{7}$`), `normalizeIsrc` (trim, strip an optional leading `ISRC` label, strip spaces/hyphens, uppercase) and `isValidIsrc`; the single validation used by both the input and the query hooks, pinned by `isrc.test.ts` and kept aligned with the backend `Isrc` value type.
-- **ProblemDetail parser** (`lib/problem.ts`) — `parseProblem` extracts the bounded `code` and the `detail ?? title ?? statusText` message from a ProblemDetail body; pinned by `problem.test.ts` and consumed by the fetch adapter.
-- **Candidate state rules** (`lib/candidates.ts`) — `transitionCandidate` (pending → accepted/rejected; a decided candidate never transitions again, so rejected-stays-rejected), `pendingCandidates` and the pt-BR evidence label/tone maps; pinned by `candidates.test.ts`.
+- **ProblemDetail parser** (`lib/problem.ts`) — `parseProblem` extracts the bounded `code`, the `detail ?? title ?? statusText` message and the optional consolidation `outcomes` array from a ProblemDetail body; pinned by `problem.test.ts` and consumed by the fetch adapter.
+- **Consolidation outcome mapping** (`lib/consolidate.ts`) — pure per-label row mapping (new-track summary, Spotify playlist URL, pt-BR stage label, error detail) and bounded error-code → screen state mapping; pinned by `consolidate.test.ts`.
+- **Candidate state rules** (`lib/candidates.ts`) — `transitionCandidate` (pending → accepted/rejected; a decided candidate never transitions again, so rejected-stays-rejected), `pendingCandidates` and the pt-BR evidence label/tone map; pinned by `candidates.test.ts`.
 - **Spotify redirect** (`lib/spotifyAuth.ts`) — `SPOTIFY_REDIRECT_URI` (exact-match loopback) and `beginSpotifyLogin()` build the consent URL; the returned code is exchanged **server-side** through `useExchangeSpotifyCode`. No token is stored in the browser.
 
 ### Theme and root wiring

@@ -134,6 +134,23 @@ class OurInfoGatewayIntegrationTest : StringSpec({
         }
     }
 
+    "records standalone run tracks linked to the label without an album" {
+        val recorder = getBean<TrackRecorder>()
+        val gateway = getBean<OurInfoGateway>()
+        val label = Label.seed(reportedLabel = "Monstercat")
+        val track = Track(name = "Surface", isrc = "CA5KR2600001", spotifyId = "spotify-track-1")
+
+        recorder.record(label = label, albums = emptySet(), tracks = setOf(track))
+
+        gateway.knownTrackIsrcs(label.canonicalName) shouldBe setOf(track.isrc)
+        gateway.getLabelBy("Monstercat") shouldBe label
+        transaction {
+            TrackTable.selectAll().count() shouldBe 1
+            LabelTrackTable.selectAll().count() shouldBe 1
+            AlbumTable.selectAll().count() shouldBe 0
+        }
+    }
+
     "re-recording the same releases stays idempotent" {
         val recorder = getBean<TrackRecorder>()
         val gateway = getBean<OurInfoGateway>()

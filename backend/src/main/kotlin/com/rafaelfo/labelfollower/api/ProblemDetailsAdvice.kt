@@ -2,6 +2,7 @@ package com.rafaelfo.labelfollower.api
 
 import com.rafaelfo.labelfollower.config.telemetry.BoundaryTelemetry
 import com.rafaelfo.labelfollower.usecases.error.DomainException
+import com.rafaelfo.labelfollower.usecases.error.PartialFailureException
 import jakarta.servlet.http.HttpServletRequest
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatusCode
@@ -17,6 +18,7 @@ import java.net.URI
 
 private const val TYPE_ABOUT_BLANK = "about:blank"
 private const val CODE_EXTENSION = "code"
+private const val OUTCOMES_EXTENSION = "outcomes"
 
 /**
  * The one exception boundary: every API failure is rendered as an RFC 9457 ProblemDetail with the
@@ -33,7 +35,8 @@ class ProblemDetailsAdvice : ResponseEntityExceptionHandler() {
         request: HttpServletRequest,
     ): ResponseEntity<Any> {
         request.setAttribute(BoundaryTelemetry.DOMAIN_ERROR_CODE_ATTRIBUTE, exception.code)
-        return problemResponse(ErrorTaxonomy.describe(exception), request.requestURI)
+        val outcomes = (exception as? PartialFailureException)?.outcomes?.map { it.toResponse() }
+        return problemResponse(ErrorTaxonomy.describe(exception), request.requestURI, outcomes = outcomes)
     }
 
     @ExceptionHandler(Exception::class)
@@ -57,6 +60,7 @@ class ProblemDetailsAdvice : ResponseEntityExceptionHandler() {
         descriptor: ProblemDescriptor,
         path: String,
         headers: HttpHeaders = HttpHeaders(),
+        outcomes: List<ConsolidateOutcomeResponse>? = null,
     ): ResponseEntity<Any> {
         val problem = ProblemDetail.forStatus(descriptor.status).apply {
             type = URI.create(TYPE_ABOUT_BLANK)
@@ -64,6 +68,7 @@ class ProblemDetailsAdvice : ResponseEntityExceptionHandler() {
             detail = descriptor.detail
             instance = URI.create(path.ifBlank { "/" })
             setProperty(CODE_EXTENSION, descriptor.code)
+            outcomes?.let { setProperty(OUTCOMES_EXTENSION, it) }
         }
         val responseHeaders = HttpHeaders().apply { putAll(headers) }
         responseHeaders.contentType = MediaType.APPLICATION_PROBLEM_JSON

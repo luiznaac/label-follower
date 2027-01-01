@@ -1,5 +1,9 @@
 package com.rafaelfo.labelfollower.api
 
+import com.rafaelfo.labelfollower.usecases.ConsolidateOutcome
+import com.rafaelfo.labelfollower.usecases.ConsolidateOutcomeError
+import com.rafaelfo.labelfollower.usecases.ConsolidateStage
+import com.rafaelfo.labelfollower.usecases.ConsolidateStatus
 import com.rafaelfo.labelfollower.usecases.error.ConflictException
 import com.rafaelfo.labelfollower.usecases.error.InvalidArgumentException
 import com.rafaelfo.labelfollower.usecases.error.PartialFailureException
@@ -62,6 +66,39 @@ class ProblemDetailsAdviceTest : DescribeSpec({
                 body["instance"].asString() shouldBe "/domain/$code"
                 body["code"].asString() shouldBe code
             }
+        }
+
+        it("carries the consolidation outcomes extension on a partial failure") {
+            val harness = harness()
+
+            val response = harness.mockMvc.perform(get("/partial-failure-outcomes"))
+                .andReturn().response
+
+            response.status shouldBe 502
+            response.contentType shouldBe MediaType.APPLICATION_PROBLEM_JSON_VALUE
+            val body = harness.mapper.readTree(response.contentAsString)
+            body["type"].asString() shouldBe "about:blank"
+            body["title"].asString() shouldBe "Partial Failure"
+            body["status"].asInt() shouldBe 502
+            body["detail"].asString() shouldBe "Some labels failed to consolidate."
+            body["instance"].asString() shouldBe "/partial-failure-outcomes"
+            body["code"].asString() shouldBe "partial_failure"
+
+            val outcomes = body["outcomes"]
+            outcomes.size() shouldBe 2
+            outcomes[0]["label"].asString() shouldBe "Label A"
+            outcomes[0]["status"].asString() shouldBe "failed"
+            outcomes[0]["newTrackCount"].asInt() shouldBe 2
+            outcomes[0]["playlistId"].asString() shouldBe "playlist-1"
+            outcomes[0]["failedStage"].asString() shouldBe "playlist_add"
+            outcomes[0]["error"]["code"].asString() shouldBe "upstream_error"
+            outcomes[0]["error"]["detail"].asString() shouldBe "The upstream service failed to respond."
+            outcomes[1]["label"].asString() shouldBe "Label B"
+            outcomes[1]["status"].asString() shouldBe "no_new_tracks"
+            outcomes[1]["newTrackCount"].asInt() shouldBe 0
+            outcomes[1].get("playlistId").isNull shouldBe true
+            outcomes[1].get("failedStage").isNull shouldBe true
+            outcomes[1].get("error").isNull shouldBe true
         }
 
         it("keeps framework rejection statuses and maps them through the status-driven code map") {
@@ -172,7 +209,7 @@ private class AdviceTestController {
         "conflict" -> ConflictException()
         "upstream_error" -> UpstreamErrorException()
         "upstream_invalid_payload" -> UpstreamInvalidPayloadException()
-        "partial_failure" -> PartialFailureException()
+        "partial_failure" -> PartialFailureException(emptyList())
         else -> IllegalStateException("secret-internal-message")
     }
 
@@ -182,6 +219,31 @@ private class AdviceTestController {
 
     @GetMapping("/unexpected")
     fun unexpected(): Nothing = throw IllegalStateException("secret-internal-message")
+
+    @GetMapping("/partial-failure-outcomes")
+    fun partialFailureOutcomes(): Nothing = throw PartialFailureException(
+        outcomes = listOf(
+            ConsolidateOutcome(
+                label = "Label A",
+                status = ConsolidateStatus.FAILED,
+                newTrackCount = 2,
+                playlistId = "playlist-1",
+                failedStage = ConsolidateStage.PLAYLIST_ADD,
+                error = ConsolidateOutcomeError(
+                    code = "upstream_error",
+                    detail = "The upstream service failed to respond.",
+                ),
+            ),
+            ConsolidateOutcome(
+                label = "Label B",
+                status = ConsolidateStatus.NO_NEW_TRACKS,
+                newTrackCount = 0,
+                playlistId = null,
+                failedStage = null,
+                error = null,
+            ),
+        ),
+    )
 
     @PostMapping("/echo")
     fun echo(@RequestBody body: Map<String, String>) = body

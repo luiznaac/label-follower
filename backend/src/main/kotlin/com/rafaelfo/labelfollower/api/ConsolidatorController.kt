@@ -12,7 +12,5 @@ class ConsolidatorController(
 ) {
 
     @PostMapping
-    fun execute() {
-        consolidator.introspectAllLabelsAndNotify()
-    }
+    fun execute(): ConsolidateResponse = consolidator.consolidate().toResponse()
 }
