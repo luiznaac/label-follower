@@ -6,8 +6,13 @@ import com.rafaelfo.labelfollower.integrations.spotify.models.SpotifyCopyrights
 import com.rafaelfo.labelfollower.integrations.spotify.models.SpotifyExternalIds
 import com.rafaelfo.labelfollower.integrations.spotify.models.SpotifyTrack
 import com.rafaelfo.labelfollower.integrations.spotify.responses.TrackItems
+import com.rafaelfo.labelfollower.models.Album
+import com.rafaelfo.labelfollower.models.CatalogInterval
 import com.rafaelfo.labelfollower.models.Label
+import com.rafaelfo.labelfollower.models.ReleaseDate
+import com.rafaelfo.labelfollower.models.ReleaseDatePrecision
 import com.rafaelfo.labelfollower.models.Track
+import com.rafaelfo.labelfollower.models.TrackLookup
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.shouldBe
@@ -15,6 +20,7 @@ import io.mockk.clearMocks
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import java.time.Instant
 import java.time.format.DateTimeParseException
 
 class SpotifyGatewayTest : StringSpec({
@@ -24,38 +30,45 @@ class SpotifyGatewayTest : StringSpec({
     val spotifyLabelGateway = mockk<SpotifyLabelGateway>()
     val gateway = SpotifyGateway(spotifyTrackGateway, spotifyAlbumGateway, spotifyLabelGateway)
     val requestedLabel = Label(name = "Label 1", copyrights = setOf("Label 1"))
+    val interval = CatalogInterval(
+        since = Instant.parse("2021-11-01T00:00:00Z"),
+        until = Instant.parse("2021-12-01T00:00:00Z"),
+    )
 
     afterEach {
         clearMocks(spotifyTrackGateway, spotifyAlbumGateway, spotifyLabelGateway)
     }
 
-    "should include tracks from an album with year precision release date" {
+    "should return releases with album metadata and tracks inside the interval" {
         val track = spotifyTrack(id = "track-1")
-        val album = spotifyAlbum(id = "album-1", releaseDate = "2023", tracks = listOf(track))
+        val album = spotifyAlbum(
+            id = "album-1",
+            releaseDate = "2021-11-15",
+            albumType = "single",
+            tracks = listOf(track),
+        )
 
         every { spotifyLabelGateway.findAlbumsBy(requestedLabel) } returns setOf(
-            spotifyAlbum(id = "album-1", releaseDate = "2023"),
+            spotifyAlbum(id = "album-1", releaseDate = "2021-11-15"),
         )
         every { spotifyAlbumGateway.findAlbumsById(setOf("album-1")) } returns setOf(album)
         every { spotifyTrackGateway.findTracksById(setOf("track-1")) } returns setOf(track)
 
-        gateway.getTracksFrom(requestedLabel) shouldBe setOf(track.toTrack())
-    }
-
-    "should include tracks from an album with year-month precision release date" {
-        val track = spotifyTrack(id = "track-2")
-        val album = spotifyAlbum(id = "album-2", releaseDate = "2023-05", tracks = listOf(track))
-
-        every { spotifyLabelGateway.findAlbumsBy(requestedLabel) } returns setOf(
-            spotifyAlbum(id = "album-2", releaseDate = "2023-05"),
+        gateway.getAlbumsFrom(requestedLabel, interval) shouldBe setOf(
+            Album(
+                albumId = "album-1",
+                name = "Album album-1",
+                releaseDate = ReleaseDate("2021-11-15", ReleaseDatePrecision.DAY),
+                albumType = "single",
+                tracks = setOf(track.toTrack()),
+            ),
         )
-        every { spotifyAlbumGateway.findAlbumsById(setOf("album-2")) } returns setOf(album)
-        every { spotifyTrackGateway.findTracksById(setOf("track-2")) } returns setOf(track)
-
-        gateway.getTracksFrom(requestedLabel) shouldBe setOf(track.toTrack())
+        verify(exactly = 1) {
+            spotifyTrackGateway.findTracksById(setOf("track-1"))
+        }
     }
 
-    "should include only releases strictly after the cutoff date" {
+    "includes only releases whose precision-normalized date falls inside the half-open interval" {
         val track3 = spotifyTrack(id = "track-3")
         val track4 = spotifyTrack(id = "track-4")
         val track5 = spotifyTrack(id = "track-5")
@@ -97,15 +110,56 @@ class SpotifyGatewayTest : StringSpec({
             )
         } returns albums
         every {
-            spotifyTrackGateway.findTracksById(setOf("track-3", "track-4", "track-5", "track-6"))
-        } returns setOf(track3, track4, track5, track6)
+            spotifyTrackGateway.findTracksById(setOf("track-2", "track-3", "track-5"))
+        } returns setOf(
+            spotifyTrack(id = "track-2"),
+            track3,
+            track5,
+        )
 
-        gateway.getTracksFrom(requestedLabel) shouldBe
-            setOf(track3.toTrack(), track4.toTrack(), track5.toTrack(), track6.toTrack())
+        val releases = gateway.getAlbumsFrom(requestedLabel, interval)
 
+        releases.map { it.albumId } shouldBe setOf("album-2", "album-3", "album-5")
+        releases.flatMap { it.tracks } shouldBe setOf(
+            spotifyTrack(id = "track-2").toTrack(),
+            track3.toTrack(),
+            track5.toTrack(),
+        )
         verify(exactly = 1) {
-            spotifyTrackGateway.findTracksById(setOf("track-3", "track-4", "track-5", "track-6"))
+            spotifyTrackGateway.findTracksById(setOf("track-2", "track-3", "track-5"))
         }
+    }
+
+    "normalizes month and year precision dates before applying the interval" {
+        val monthAlbum = spotifyAlbum(
+            id = "album-month",
+            releaseDate = "2021-11",
+            tracks = listOf(spotifyTrack(id = "track-month")),
+        )
+        val yearAlbum = spotifyAlbum(
+            id = "album-year",
+            releaseDate = "2021",
+            tracks = listOf(spotifyTrack(id = "track-year")),
+        )
+        val monthOnlyInterval = CatalogInterval(
+            since = Instant.parse("2021-11-30T00:00:00Z"),
+            until = Instant.parse("2021-12-31T00:00:00Z"),
+        )
+
+        every { spotifyLabelGateway.findAlbumsBy(requestedLabel) } returns setOf(
+            spotifyAlbum(id = "album-month", releaseDate = "2021-11"),
+            spotifyAlbum(id = "album-year", releaseDate = "2021"),
+        )
+        every {
+            spotifyAlbumGateway.findAlbumsById(setOf("album-month", "album-year"))
+        } returns setOf(monthAlbum, yearAlbum)
+        every {
+            spotifyTrackGateway.findTracksById(setOf("track-month"))
+        } returns setOf(spotifyTrack(id = "track-month"))
+
+        val releases = gateway.getAlbumsFrom(requestedLabel, monthOnlyInterval)
+
+        releases.map { it.albumId } shouldBe setOf("album-month")
     }
 
     "should throw when an album has a malformed release date" {
@@ -117,7 +171,7 @@ class SpotifyGatewayTest : StringSpec({
         every { spotifyAlbumGateway.findAlbumsById(setOf("album-1")) } returns setOf(album)
 
         shouldThrow<DateTimeParseException> {
-            gateway.getTracksFrom(requestedLabel)
+            gateway.getAlbumsFrom(requestedLabel, interval)
         }
     }
 
@@ -130,7 +184,7 @@ class SpotifyGatewayTest : StringSpec({
         every { spotifyAlbumGateway.findAlbumsById(setOf("album-1")) } returns setOf(album)
 
         shouldThrow<DateTimeParseException> {
-            gateway.getTracksFrom(requestedLabel)
+            gateway.getAlbumsFrom(requestedLabel, interval)
         }
     }
 
@@ -139,33 +193,34 @@ class SpotifyGatewayTest : StringSpec({
         val matchingTrack = spotifyTrack(id = "track-1")
         val matching = spotifyAlbum(
             id = "album-1",
-            releaseDate = "2023-06-01",
+            releaseDate = "2021-11-15",
             tracks = listOf(matchingTrack),
         )
         val otherName = spotifyAlbum(
             id = "album-2",
-            releaseDate = "2023-06-01",
+            releaseDate = "2021-11-15",
             label = "Label 2",
             tracks = listOf(spotifyTrack(id = "track-2")),
         )
         val otherCopyright = spotifyAlbum(
             id = "album-3",
-            releaseDate = "2023-06-01",
-            copyrights = listOf("2023 Somewhere Else"),
+            releaseDate = "2021-11-15",
+            copyrights = listOf("2021 Somewhere Else"),
             tracks = listOf(spotifyTrack(id = "track-3")),
         )
 
         every { spotifyLabelGateway.findAlbumsBy(requested) } returns setOf(
-            spotifyAlbum(id = "album-1", releaseDate = "2023-06-01"),
-            spotifyAlbum(id = "album-2", releaseDate = "2023-06-01"),
-            spotifyAlbum(id = "album-3", releaseDate = "2023-06-01"),
+            spotifyAlbum(id = "album-1", releaseDate = "2021-11-15"),
+            spotifyAlbum(id = "album-2", releaseDate = "2021-11-15"),
+            spotifyAlbum(id = "album-3", releaseDate = "2021-11-15"),
         )
         every {
             spotifyAlbumGateway.findAlbumsById(setOf("album-1", "album-2", "album-3"))
         } returns setOf(matching, otherName, otherCopyright)
         every { spotifyTrackGateway.findTracksById(setOf("track-1")) } returns setOf(matchingTrack)
 
-        gateway.getTracksFrom(requested) shouldBe setOf(matchingTrack.toTrack())
+        gateway.getAlbumsFrom(requested, interval).flatMap { it.tracks } shouldBe
+            setOf(matchingTrack.toTrack())
 
         verify(exactly = 1) { spotifyTrackGateway.findTracksById(setOf("track-1")) }
     }
@@ -175,14 +230,14 @@ class SpotifyGatewayTest : StringSpec({
         val track2 = spotifyTrack(id = "track-2")
         val album1 = spotifyAlbum(
             id = "album-1",
-            releaseDate = "2023-06-01",
+            releaseDate = "2021-11-15",
             tracks = listOf(track1, track2),
         )
-        val album2 = spotifyAlbum(id = "album-2", releaseDate = "2023-06-01", tracks = listOf(track1))
+        val album2 = spotifyAlbum(id = "album-2", releaseDate = "2021-11-15", tracks = listOf(track1))
 
         every { spotifyLabelGateway.findAlbumsBy(requestedLabel) } returns setOf(
-            spotifyAlbum(id = "album-1", releaseDate = "2023-06-01"),
-            spotifyAlbum(id = "album-2", releaseDate = "2023-06-01"),
+            spotifyAlbum(id = "album-1", releaseDate = "2021-11-15"),
+            spotifyAlbum(id = "album-2", releaseDate = "2021-11-15"),
         )
         every { spotifyAlbumGateway.findAlbumsById(setOf("album-1", "album-2")) } returns setOf(
             album1,
@@ -192,12 +247,13 @@ class SpotifyGatewayTest : StringSpec({
             spotifyTrackGateway.findTracksById(setOf("track-1", "track-2"))
         } returns setOf(track1, track2)
 
-        gateway.getTracksFrom(requestedLabel) shouldBe setOf(track1.toTrack(), track2.toTrack())
+        gateway.getAlbumsFrom(requestedLabel, interval)
+            .flatMap { it.tracks }.toSet() shouldBe setOf(track1.toTrack(), track2.toTrack())
 
         verify(exactly = 1) { spotifyTrackGateway.findTracksById(setOf("track-1", "track-2")) }
     }
 
-    "should get label by composing track and album lookups" {
+    "should return the track with its album label evidence in one lookup" {
         val isrc = "ISRC-1"
         val track = spotifyTrack(id = "track-1", isrc = isrc)
         val album = spotifyAlbum(
@@ -210,7 +266,10 @@ class SpotifyGatewayTest : StringSpec({
         every { spotifyTrackGateway.findTrackBy(isrc) } returns track
         every { spotifyAlbumGateway.findAlbumBy(track) } returns album
 
-        gateway.getLabel(isrc) shouldBe Label(name = "Awesome", copyrights = setOf("Awesome"))
+        gateway.findTrackBy(isrc) shouldBe TrackLookup(
+            track = Track(name = "Track track-1", isrc = isrc, spotifyId = "track-1"),
+            label = Label(name = "Awesome", copyrights = setOf("Awesome")),
+        )
 
         verify(exactly = 1) {
             spotifyTrackGateway.findTrackBy(isrc)
@@ -224,17 +283,10 @@ class SpotifyGatewayTest : StringSpec({
         every { spotifyTrackGateway.findTrackBy(isrc) } returns null
 
         gateway.findTrackBy(isrc) shouldBe null
-    }
 
-    "should map found track through toTrack" {
-        val isrc = "ISRC-1"
-        val track = spotifyTrack(id = "track-1", name = "Track 1", isrc = isrc)
-
-        every { spotifyTrackGateway.findTrackBy(isrc) } returns track
-
-        gateway.findTrackBy(isrc) shouldBe Track(name = "Track 1", isrc = isrc, spotifyId = "track-1")
-
-        verify(exactly = 1) { spotifyTrackGateway.findTrackBy(isrc) }
+        verify(exactly = 0) {
+            spotifyAlbumGateway.findAlbumBy(any())
+        }
     }
 })
 
@@ -255,6 +307,7 @@ private fun spotifyAlbum(
     releaseDate: String,
     label: String = "Label 1",
     copyrights: List<String> = listOf("2023 Label 1"),
+    albumType: String = "album",
     tracks: List<SpotifyTrack> = emptyList(),
 ) = SpotifyAlbum(
     id = id,
@@ -263,4 +316,5 @@ private fun spotifyAlbum(
     tracks = TrackItems(items = tracks, limit = null, offset = null, total = null),
     label = label,
     release_date = releaseDate,
+    album_type = albumType,
 )

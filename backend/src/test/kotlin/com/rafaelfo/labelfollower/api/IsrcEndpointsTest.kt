@@ -1,7 +1,10 @@
 package com.rafaelfo.labelfollower.api
 
+import com.rafaelfo.labelfollower.models.Album
+import com.rafaelfo.labelfollower.models.CatalogInterval
 import com.rafaelfo.labelfollower.models.Label
 import com.rafaelfo.labelfollower.models.Track
+import com.rafaelfo.labelfollower.models.TrackLookup
 import com.rafaelfo.labelfollower.usecases.ExternalInfoGateway
 import com.rafaelfo.labelfollower.usecases.LabelIntrospector
 import com.rafaelfo.labelfollower.usecases.TrackFinder
@@ -32,11 +35,13 @@ class IsrcEndpointsTest : DescribeSpec({
         val labelIntrospector = mockk<LabelIntrospector>()
         val harness = harness(trackFinder, labelIntrospector)
         val track = Track(name = "Track 1", isrc = CANONICAL_ISRC, spotifyId = "spotify-1")
+        val lookup = TrackLookup(track = track, label = Label(name = "Label 1", copyrights = emptySet()))
 
         beforeTest {
             every { trackFinder.findBy(any<String>()) } returns track
-            every { labelIntrospector.introspectFrom(track) } returns setOf(track)
-            every { labelIntrospector.discoverNewTracksFrom(track) } returns setOf(track)
+            every { trackFinder.findWithLabelBy(any<String>()) } returns lookup
+            every { labelIntrospector.introspectFrom(lookup) } returns setOf(track)
+            every { labelIntrospector.discoverNewTracksFrom(lookup) } returns setOf(track)
         }
 
         afterTest {
@@ -69,6 +74,7 @@ class IsrcEndpointsTest : DescribeSpec({
                 body["code"].asString() shouldBe "invalid_argument"
             }
             verify(exactly = 0) { trackFinder.findBy(any<String>()) }
+            verify(exactly = 0) { trackFinder.findWithLabelBy(any<String>()) }
         }
 
         it("normalizes a well-formed ISRC before delegating on every endpoint") {
@@ -78,7 +84,19 @@ class IsrcEndpointsTest : DescribeSpec({
             harness.mockMvc.perform(get("/introspect/fromTrack/$raw")).andReturn().response.status shouldBe 200
             harness.mockMvc.perform(post("/introspect/newTracks/$raw")).andReturn().response.status shouldBe 200
 
-            verify(exactly = 3) { trackFinder.findBy(CANONICAL_ISRC) }
+            verify(exactly = 1) { trackFinder.findBy(CANONICAL_ISRC) }
+            verify(exactly = 2) { trackFinder.findWithLabelBy(CANONICAL_ISRC) }
+        }
+
+        it("passes the single track lookup with label evidence to introspect and discover") {
+            harness.mockMvc.perform(get("/introspect/fromTrack/$CANONICAL_ISRC"))
+                .andReturn().response.status shouldBe 200
+            harness.mockMvc.perform(post("/introspect/newTracks/$CANONICAL_ISRC"))
+                .andReturn().response.status shouldBe 200
+
+            verify(exactly = 1) { labelIntrospector.introspectFrom(lookup) }
+            verify(exactly = 1) { labelIntrospector.discoverNewTracksFrom(lookup) }
+            verify(exactly = 0) { trackFinder.findBy(any<String>()) }
         }
     }
 
@@ -86,11 +104,10 @@ class IsrcEndpointsTest : DescribeSpec({
 
         val trackFinder = TrackFinder(
             object : ExternalInfoGateway {
-                override fun getLabel(isrc: String): Label = error("unused")
+                override fun findTrackBy(isrc: String): TrackLookup? = null
 
-                override fun findTrackBy(isrc: String): Track? = null
-
-                override fun getTracksFrom(label: Label): Set<Track> = emptySet()
+                override fun getAlbumsFrom(label: Label, interval: CatalogInterval): Set<Album> =
+                    emptySet()
             },
         )
         val labelIntrospector = mockk<LabelIntrospector>()

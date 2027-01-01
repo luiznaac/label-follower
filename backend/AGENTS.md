@@ -22,7 +22,7 @@ Single Gradle module, `backend/src/main/kotlin/com/rafaelfo/labelfollower/`:
   - `integrations/database/` implements `OurInfoGateway` against MySQL via Exposed (`OurInfoGatewayImpl`, plus its `*Table`/`*Entity` classes — see `config/DatabaseConfig.kt` for the connection and the "Database migrations" section for how the schema itself is managed) and `HealthChecker` for the `mysql-connection` component (`MySqlConnectionHealthCheck`).
   - `integrations/spotify/` implements `ExternalInfoGateway`/`UserInfoGateway` against the real Spotify API (`SpotifyAlbumGateway`, `SpotifyTrackGateway`, `SpotifyLabelGateway`, `SpotifyUserPlaylistGateway`, `SpotifyHttpClient` — the adapter-local retry/status policy, `SpotifyAuth`, plus `models/`/`responses/` for the Spotify JSON shapes).
   - `integrations/httputils/` — the single-attempt OkHttp transport (`RafaHttp`), the shared Jackson mapper/response helpers (`ResponseHelpers`) and the shared client configuration (`OkHttpConfig`).
-- **`models/`** — plain domain data classes, `Label` and `Track`, plus the `Isrc` value type that normalizes and validates ISRC input.
+- **`models/`** — plain domain data classes, `Label` and `Track`, plus the value types `Isrc` (normalizes and validates ISRC input), `Album`, `ReleaseDate`, `CatalogInterval` and `TrackLookup`.
 - **`application/`** — `Boot.kt`, the Spring Boot entry point.
 - **`config/`, `profiles/`** — Spring `@Configuration`/`@Profile` setup (`Development.kt`).
 
@@ -114,6 +114,7 @@ Changing a table:
 | `spotify.clientSecret` | `${SPOTIFY_CLIENT_SECRET}` — must be set as an env var, never hardcode a real value |
 | `spotify.authUri` / `spotify.apiUri` | Spotify OAuth token endpoint and API base URL; env-overridable (`SPOTIFY_AUTH_URI` / `SPOTIFY_API_URI`) so the acceptance run can point both at the in-repo stub ([`scripts/spotify-stub.mjs`](../scripts/spotify-stub.mjs)). `apiUri` must stay a bare origin (no path), as `RafaHttp.buildRequestUrl` requires |
 | `mysql.host` / `mysql.port` / `mysql.user` / `mysql.password` | host/user/password are required in production; the dev file defaults to `localhost`/`8122`/`root`/empty, matching `backend/docker-compose.yml up -d mysql` — 8122 is the block's `mysql` host port. The `-production` profile defaults the port to the fixed internal `3306` instead |
+| `catalog.window.rolling` | `${CATALOG_WINDOW_ROLLING:P3M}` — the rolling recent-catalog window as an ISO-8601 period (calendar years/months, e.g. `P3M`) or duration (days/time, e.g. `P30D`, `PT12H`); must be positive, and an invalid value fails boot. Resolved per catalog read from the injected UTC clock as `[now − rolling, now)`; release dates compare at the end of their precision period |
 | `telemetry.service-name` | `${OTEL_SERVICE_NAME:label-follower}` — also the custom meter scope name |
 | `telemetry.endpoint` | `${OTEL_EXPORTER_OTLP_ENDPOINT:}` — dev falls back to `http://localhost:4318`; **required under `production`** (boot fails without it) |
 | `telemetry.console` | `${TELEMETRY_CONSOLE:false}` — dev-only console exporters; rejected under `production` |

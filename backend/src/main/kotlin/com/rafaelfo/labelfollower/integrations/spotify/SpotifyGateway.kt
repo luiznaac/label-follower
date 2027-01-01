@@ -1,16 +1,13 @@
 package com.rafaelfo.labelfollower.integrations.spotify
 
+import com.rafaelfo.labelfollower.models.Album
+import com.rafaelfo.labelfollower.models.CatalogInterval
 import com.rafaelfo.labelfollower.models.Label
+import com.rafaelfo.labelfollower.models.ReleaseDate
 import com.rafaelfo.labelfollower.models.Track
+import com.rafaelfo.labelfollower.models.TrackLookup
 import com.rafaelfo.labelfollower.usecases.ExternalInfoGateway
-import com.rafaelfo.labelfollower.usecases.error.ResourceNotFoundException
 import org.springframework.stereotype.Component
-import java.time.Instant
-import java.time.LocalDate
-import java.time.YearMonth
-import java.time.ZoneOffset
-import java.time.ZonedDateTime
-import java.time.format.DateTimeFormatter
 
 @Component
 class SpotifyGateway(
@@ -19,46 +16,38 @@ class SpotifyGateway(
     private val spotifyLabelGateway: SpotifyLabelGateway,
 ) : ExternalInfoGateway {
 
-    override fun getLabel(isrc: String): Label {
-        val track = spotifyTrackGateway.findTrackBy(isrc)
-            ?: throw ResourceNotFoundException()
-        return spotifyAlbumGateway.findAlbumBy(track).toLabel()
+    override fun findTrackBy(isrc: String): TrackLookup? {
+        val spotifyTrack = spotifyTrackGateway.findTrackBy(isrc) ?: return null
+        val track = spotifyTrack.toTrack()
+        val label = spotifyAlbumGateway.findAlbumBy(spotifyTrack).toLabel()
+
+        return TrackLookup(track = track, label = label)
     }
 
-    override fun findTrackBy(isrc: String): Track? = spotifyTrackGateway.findTrackBy(isrc)?.toTrack()
+    override fun getAlbumsFrom(label: Label, interval: CatalogInterval): Set<Album> {
+        val albums = spotifyLabelGateway.findAlbumsBy(label)
+            .map { it.requireId() }
+            .toSet()
+            .let { spotifyAlbumGateway.findAlbumsById(it) }
+            .filter { label.matches(it.toLabel()) }
+            .filter { interval.contains(ReleaseDate.parse(it.requireReleaseDate())) }
+        val tracksById = tracksById(albums.flatMap { it.requireTrackItems() }.map { it.requireId() }.toSet())
 
-    override fun getTracksFrom(label: Label): Set<Track> = spotifyLabelGateway.findAlbumsBy(label)
-        .run { this.map { it.requireId() }.toSet() }
-        .run { spotifyAlbumGateway.findAlbumsById(this) }
-        .filter { label.matches(it.toLabel()) }
-        .filter { bestAfter.isAfter(it.requireReleaseDate()) }
-        .flatMap { it.requireTrackItems() }
-        .run { this.map { it.requireId() }.toSet() }
-        .run { spotifyTrackGateway.findTracksById(this) }
-        .map { it.toTrack() }
-        .toSet()
-
-    companion object {
-        private val bestAfter = "2021-11-01".parseUTC()
+        return albums.map { album ->
+            Album(
+                albumId = album.requireId(),
+                name = album.requireName(),
+                releaseDate = ReleaseDate.parse(album.requireReleaseDate()),
+                albumType = album.requireAlbumType(),
+                tracks = album.requireTrackItems().mapNotNull { tracksById[it.requireId()] }.toSet(),
+            )
+        }.toSet()
     }
-}
 
-private fun Instant.isAfter(releaseDate: String): Boolean {
-    return releaseDate.parseUTC().isAfter(this)
-}
-
-private const val YEAR_LENGTH = 4
-private const val YEAR_MONTH_LENGTH = 7
-
-private fun String.parseUTC(): Instant {
-    val paddedDate = when (length) {
-        YEAR_LENGTH -> "$this-12-31"
-        YEAR_MONTH_LENGTH -> YearMonth.parse(this).atEndOfMonth().toString()
-        else -> this
-    }
-    val localDate = LocalDate.from(
-        DateTimeFormatter.ISO_LOCAL_DATE.parse(paddedDate)
-    )
-    val zonedDateTime = ZonedDateTime.of(localDate.atTime(0, 0), ZoneOffset.UTC)
-    return Instant.from(zonedDateTime)
+    private fun tracksById(trackIds: Set<String>): Map<String, Track> =
+        if (trackIds.isEmpty()) {
+            emptyMap()
+        } else {
+            spotifyTrackGateway.findTracksById(trackIds).associate { it.requireId() to it.toTrack() }
+        }
 }
