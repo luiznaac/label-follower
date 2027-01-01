@@ -262,6 +262,44 @@ class SpotifyHttpClientTest : StringSpec({
         }
     }
 
+    "never retries a token refresh grant on 5xx" {
+        withClient { harness ->
+            harness.server.enqueueAll(
+                MockResponse().setResponseCode(500),
+                MockResponse().setResponseCode(200).setBody("{}"),
+            )
+
+            shouldThrow<UpstreamErrorException> { harness.postToken() }
+
+            harness.server.requestCount shouldBe 1
+            harness.sleeps.shouldBeEmpty()
+        }
+    }
+
+    "maps a 429 token endpoint error to unauthenticated instead of retrying it" {
+        withClient { harness ->
+            harness.server.enqueueAll(rateLimited(retryAfter = "1"))
+
+            shouldThrow<UnauthenticatedException> { harness.postToken() }
+
+            harness.server.requestCount shouldBe 1
+            harness.sleeps.shouldBeEmpty()
+        }
+    }
+
+    "identifies a 400 invalid_grant token rejection for account cleanup" {
+        withClient { harness ->
+            harness.server.enqueueAll(
+                MockResponse().setResponseCode(400).setBody("""{"error":"invalid_grant"}"""),
+            )
+
+            val exception = shouldThrow<TokenEndpointRejectedException> { harness.postToken() }
+
+            exception.isInvalidGrant shouldBe true
+            harness.server.requestCount shouldBe 1
+        }
+    }
+
     "maps token-endpoint credential rejection to unauthenticated" {
         withClient { harness ->
             harness.server.enqueueAll(

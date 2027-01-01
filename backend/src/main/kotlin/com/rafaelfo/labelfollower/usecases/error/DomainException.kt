@@ -17,7 +17,7 @@ class ResourceNotFoundException(cause: Throwable? = null) :
 class InvalidArgumentException(cause: Throwable? = null) :
     DomainException(TelemetryAttributes.INVALID_ARGUMENT, cause)
 
-class UnauthenticatedException(cause: Throwable? = null) :
+open class UnauthenticatedException(cause: Throwable? = null) :
     DomainException(TelemetryAttributes.UNAUTHENTICATED, cause)
 
 class PermissionDeniedException(cause: Throwable? = null) :

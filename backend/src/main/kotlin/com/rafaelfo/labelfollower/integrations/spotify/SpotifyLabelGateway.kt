@@ -16,16 +16,18 @@ class SpotifyLabelGateway(
     fun findAlbumsBy(label: Label): Set<SpotifyAlbum> = getAlbums(0, label)
 
     private fun getAlbums(startingOffset: Int, label: Label): Set<SpotifyAlbum> {
-        val response = spotifyHttpClient.get(
-            url = spotifyConfig.apiUri,
-            path = "v1/search",
-            headers = mapOf("Authorization" to "Bearer ${spotifyAuth.getToken()}"),
-            queryParameters = spotifySearchQuery(
-                query = "label:\"${label.name}\"",
-                type = SpotifySearchType.ALBUM,
-                offset = startingOffset,
-            ),
-        ).parsedBody<SearchResponse>()
+        val response = spotifyAuth.withToken { token ->
+            spotifyHttpClient.get(
+                url = spotifyConfig.apiUri,
+                path = "v1/search",
+                headers = mapOf("Authorization" to "Bearer $token"),
+                queryParameters = spotifySearchQuery(
+                    query = "label:\"${label.name}\"",
+                    type = SpotifySearchType.ALBUM,
+                    offset = startingOffset,
+                ),
+            )
+        }.parsedBody<SearchResponse>()
 
         val albums = response.albums
         val items = albums?.items.nonNullElements()

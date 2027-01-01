@@ -15,48 +15,43 @@ class SpotifyUserPlaylistGateway(
     private val clock: Clock,
 ) : UserInfoGateway {
 
-    override fun createPlaylist(label: Label): String {
-        val userToken = spotifyUserAuth.getFreshAccessToken()
-
-        return spotifyHttpClient.post(
-            url = "${spotifyConfig.apiUri}/v1/me/playlists",
-            headers = authHeaders(userToken),
-            body = mapOf(
-                "name" to "${clock.instant()}-${label.name}",
-            ),
-        ).parsedBody<SpotifyCreatePlaylistResponse>().id.requiredPayloadField()
-    }
+    override fun createPlaylist(label: Label): String =
+        spotifyUserAuth.withFreshAccessToken { userToken ->
+            spotifyHttpClient.post(
+                url = "${spotifyConfig.apiUri}/v1/me/playlists",
+                headers = authHeaders(userToken),
+                body = mapOf(
+                    "name" to "${clock.instant()}-${label.name}",
+                ),
+            )
+        }.parsedBody<SpotifyCreatePlaylistResponse>().id.requiredPayloadField()
 
     override fun addTracks(playlistId: String, tracks: Set<Track>) {
-        val userToken = spotifyUserAuth.getFreshAccessToken()
-
         tracks.chunked(size = PLAYLIST_URIS_MAX)
             .forEach { chunkedTracks ->
-                spotifyHttpClient.post(
-                    url = "${spotifyConfig.apiUri}/v1/playlists/$playlistId/items",
-                    headers = authHeaders(userToken),
-                    body = mapOf(
-                        "uris" to chunkedTracks.map { "spotify:track:${it.spotifyId}" },
-                    ),
-                )
+                spotifyUserAuth.withFreshAccessToken { userToken ->
+                    spotifyHttpClient.post(
+                        url = "${spotifyConfig.apiUri}/v1/playlists/$playlistId/items",
+                        headers = authHeaders(userToken),
+                        body = mapOf(
+                            "uris" to chunkedTracks.map { "spotify:track:${it.spotifyId}" },
+                        ),
+                    )
+                }
             }
     }
 
-    override fun readPlaylistTrackIds(playlistId: String): Set<String> {
-        val userToken = spotifyUserAuth.getFreshAccessToken()
-
-        return readPlaylistItems(playlistId = playlistId, userToken = userToken)
+    override fun readPlaylistTrackIds(playlistId: String): Set<String> =
+        readPlaylistItems(playlistId = playlistId)
             .mapNotNull { (it?.track ?: it?.item)?.id?.takeIf(String::isNotBlank) }
             .toSet()
-    }
 
     private fun readPlaylistItems(
         playlistId: String,
-        userToken: String,
         offset: Int = 0,
         collected: List<SpotifyPlaylistItem?> = emptyList(),
     ): List<SpotifyPlaylistItem?> {
-        val page = fetchPlaylistItemsPage(playlistId = playlistId, userToken = userToken, offset = offset)
+        val page = fetchPlaylistItemsPage(playlistId = playlistId, offset = offset)
         val rawItems = page.items.orEmpty()
         val items = collected + rawItems
         val nextOffset = offset + rawItems.size
@@ -66,7 +61,6 @@ class SpotifyUserPlaylistGateway(
         } else {
             readPlaylistItems(
                 playlistId = playlistId,
-                userToken = userToken,
                 offset = nextOffset,
                 collected = items,
             )
@@ -75,18 +69,19 @@ class SpotifyUserPlaylistGateway(
 
     private fun fetchPlaylistItemsPage(
         playlistId: String,
-        userToken: String,
         offset: Int,
-    ): SpotifyPlaylistItemsResponse = spotifyHttpClient.get(
-        url = spotifyConfig.apiUri,
-        path = "v1/playlists/$playlistId/items",
-        headers = authHeaders(userToken),
-        queryParameters = mapOf(
-            "limit" to PLAYLIST_ITEMS_PAGE_SIZE.toString(),
-            "offset" to offset.toString(),
-        ),
-        notFoundIsResourceNotFound = true,
-    ).parsedBody()
+    ): SpotifyPlaylistItemsResponse = spotifyUserAuth.withFreshAccessToken { userToken ->
+        spotifyHttpClient.get(
+            url = spotifyConfig.apiUri,
+            path = "v1/playlists/$playlistId/items",
+            headers = authHeaders(userToken),
+            queryParameters = mapOf(
+                "limit" to PLAYLIST_ITEMS_PAGE_SIZE.toString(),
+                "offset" to offset.toString(),
+            ),
+            notFoundIsResourceNotFound = true,
+        )
+    }.parsedBody()
 
     private fun authHeaders(userToken: String) = mapOf("Authorization" to "Bearer $userToken")
 }

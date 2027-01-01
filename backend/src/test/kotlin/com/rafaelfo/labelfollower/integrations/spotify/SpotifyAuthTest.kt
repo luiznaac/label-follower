@@ -1,6 +1,8 @@
 package com.rafaelfo.labelfollower.integrations.spotify
 
 import com.rafaelfo.labelfollower.integrations.httputils.toJson
+import com.rafaelfo.labelfollower.usecases.error.UnauthenticatedException
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.shouldBe
 import io.mockk.clearMocks
@@ -92,6 +94,36 @@ class SpotifyAuthTest : StringSpec({
                 tokenRequest = true,
             )
         }
+    }
+
+    "retries a data call once after refreshing on a 401" {
+        val response = mockResponse(
+            authResponse("token-1").toJson(),
+            authResponse("token-2").toJson(),
+        )
+        every { spotifyHttpClient.post(any(), any(), any(), any(), any()) } returns response
+
+        val result = auth.withToken { token ->
+            if (token == "token-1") throw UnauthenticatedException()
+            "ok-$token"
+        }
+
+        result shouldBe "ok-token-2"
+        verify(exactly = 2) { spotifyHttpClient.post(any(), any(), any(), any(), any()) }
+    }
+
+    "surfaces unauthenticated when the retried data call still returns 401" {
+        val response = mockResponse(
+            authResponse("token-1").toJson(),
+            authResponse("token-2").toJson(),
+        )
+        every { spotifyHttpClient.post(any(), any(), any(), any(), any()) } returns response
+
+        shouldThrow<UnauthenticatedException> {
+            auth.withToken { throw UnauthenticatedException() }
+        }
+
+        verify(exactly = 2) { spotifyHttpClient.post(any(), any(), any(), any(), any()) }
     }
 })
 
