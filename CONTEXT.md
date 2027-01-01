@@ -39,3 +39,7 @@ _Avoid_: saved label, subscription
 **Spotify login**:
 The Spotify account authorization label-follower uses to create playlists on the user's behalf.
 _Avoid_: session, token
+
+**Error code**:
+The bounded machine-readable string a failure carries across the API, telemetry and SPA, rendered as the ProblemDetails `code` extension so pages branch on it instead of free text.
+_Avoid_: error message, status text

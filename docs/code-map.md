@@ -19,7 +19,7 @@ Module → key files → seam index for the label-follower monorepo, plus the ap
 ### Wire contract — `frontend/src/api/types.ts` ↔ backend DTOs
 **Purpose**: the one contract the two lanes share.
 **Files**: `frontend/src/api/types.ts`, `backend/src/main/kotlin/com/rafaelfo/labelfollower/models/Track.kt`, `backend/src/main/kotlin/com/rafaelfo/labelfollower/api/*Controller.kt`
-**Seam(s)**: **DTO mirror** — a request or response shape change edits both sides in the same commit; there is no codegen. The wire shape is camelCase except the snake_case health contract.
+**Seam(s)**: **DTO mirror** — a request or response shape change edits both sides in the same commit; there is no codegen. The wire shape is camelCase except the snake_case health contract. Error responses are the RFC 9457 ProblemDetails shape (`api/types.ts` `ProblemDetail`) with the bounded `code` extension.
 
 ### Deploy — the combined image
 **Purpose**: ship the backend jar and the built SPA together behind nginx.

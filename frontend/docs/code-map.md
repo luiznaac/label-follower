@@ -10,8 +10,8 @@ Module → key files → seam index for the `frontend/` lane, plus the app entry
 **Files**: `frontend/src/api/client.ts`, `frontend/src/api/types.ts`, `frontend/src/api/queries.ts`
 **Seam(s)**:
 
-- **DTO mirror** (`api/types.ts`) — mirrors `backend/.../models/Track.kt` and the JSON returned by `backend/.../api/*Controller.kt` (camelCase, no `@JsonProperty`); one alias per endpoint (`TrackLookupResponse`, `LabelCatalogResponse`, `DiscoverNewTracksResponse`, `ConsolidateResponse`, `SpotifyStatusResponse`, `ExchangeCodeRequest`). A backend DTO change edits this file in the same commit.
-- **Fetch adapter** (`api/client.ts`) — `BASE` is `VITE_API_BASE ?? "/api"`; `ApiError` carries `status` and the detail from Spring's `{message,error}` body; `request<T>` guards `204` and empty bodies (the `/consolidate` endpoint returns no body).
+- **DTO mirror** (`api/types.ts`) — mirrors `backend/.../models/Track.kt` and the JSON returned by `backend/.../api/*Controller.kt` (camelCase, no `@JsonProperty`); one alias per endpoint (`TrackLookupResponse`, `LabelCatalogResponse`, `DiscoverNewTracksResponse`, `ConsolidateResponse`, `SpotifyStatusResponse`, `ExchangeCodeRequest`) plus the RFC 9457 `ProblemDetail` error mirror (`code`, optional `outcomes`). A backend DTO change edits this file in the same commit.
+- **Fetch adapter** (`api/client.ts`) — `BASE` is `VITE_API_BASE ?? "/api"`; `ApiError` carries `status`, the bounded `code` and the message parsed from the ProblemDetail (`detail ?? title ?? statusText` via `lib/problem.ts`); `request<T>` guards `204` and empty bodies (the `/consolidate` endpoint returns no body).
 - **Query seam** (`api/queries.ts`) — the `keys` factory (`track`, `labelCatalog`, `spotifyStatus`) is the cache contract; `useTrack`/`useLabelCatalog` normalize and gate the ISRC before firing, `useDiscoverNewTracks` invalidates the label catalogue, and the Spotify status/exchange/disconnect mutations invalidate `keys.spotifyStatus`.
 
 ### `src/pages` — routed screens
@@ -20,8 +20,8 @@ Module → key files → seam index for the `frontend/` lane, plus the app entry
 **Files**: `frontend/src/pages/Dashboard.tsx`, `pages/Explorer.tsx`, `pages/Consolidate.tsx`, `pages/SpotifyCallback.tsx`
 **Seam(s)**:
 
-- **Explorer** (`pages/Explorer.tsx`) — the ISRC in the URL search params drives three queries (track, catalogue, new-track discovery); the discover mutation is reset when the ISRC changes.
-- **Consolidate** (`pages/Consolidate.tsx`) — the Spotify connection gate: `useSpotifyStatus()` chooses connect vs the consolidate/disconnect controls.
+- **Explorer** (`pages/Explorer.tsx`) — the ISRC in the URL search params drives three queries (track, catalogue, new-track discovery); the discover mutation is reset when the ISRC changes. Error lines branch on `ApiError.code` (`resource_not_found`), falling back to `message`.
+- **Consolidate** (`pages/Consolidate.tsx`) — the Spotify connection gate: `useSpotifyStatus()` chooses connect vs the consolidate/disconnect controls; a `unauthenticated` failure offers reconnection, other failures fall back to `message`.
 - **OAuth callback** (`pages/SpotifyCallback.tsx`) — exchanges the `code` once (`useRef` guard against React StrictMode's double effect) and navigates to `/consolidate`; the backend stores the token.
 
 ### `src/components` — chrome and consolidation widgets
@@ -37,10 +37,11 @@ Module → key files → seam index for the `frontend/` lane, plus the app entry
 ### `src/lib` — pure helpers and the Spotify redirect
 
 **Purpose**: the unit-tested ISRC helpers plus the client-side start of the Spotify authorization flow.
-**Files**: `frontend/src/lib/isrc.ts`, `lib/isrc.test.ts`, `lib/spotifyAuth.ts`
+**Files**: `frontend/src/lib/isrc.ts`, `lib/isrc.test.ts`, `lib/problem.ts`, `lib/problem.test.ts`, `lib/spotifyAuth.ts`
 **Seam(s)**:
 
 - **ISRC rule** (`lib/isrc.ts`) — `ISRC_RE` (`^[A-Z]{2}[A-Z0-9]{3}\d{7}$`), `normalizeIsrc` (strip spaces/hyphens, uppercase) and `isValidIsrc`; the single validation used by both the input and the query hooks, pinned by `isrc.test.ts`.
+- **ProblemDetail parser** (`lib/problem.ts`) — `parseProblem` extracts the bounded `code` and the `detail ?? title ?? statusText` message from a ProblemDetail body; pinned by `problem.test.ts` and consumed by the fetch adapter.
 - **Spotify redirect** (`lib/spotifyAuth.ts`) — `SPOTIFY_REDIRECT_URI` (exact-match loopback) and `beginSpotifyLogin()` build the consent URL; the returned code is exchanged **server-side** through `useExchangeSpotifyCode`. No token is stored in the browser.
 
 ### Theme and root wiring

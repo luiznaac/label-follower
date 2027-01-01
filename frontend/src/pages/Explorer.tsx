@@ -88,7 +88,8 @@ export function Explorer() {
 function ErrorLine({ error }: { error: unknown }) {
   let message = "Algo deu errado.";
   if (error instanceof ApiError) {
-    message = error.status === 404 ? "ISRC não encontrado no Spotify." : error.message;
+    message =
+      error.code === "resource_not_found" ? "ISRC não encontrado no Spotify." : error.message;
   } else if (error instanceof Error) {
     message = error.message;
   }
