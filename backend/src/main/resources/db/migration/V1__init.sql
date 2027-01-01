@@ -4,7 +4,7 @@
 -- the two in step.
 --
 -- `created_at`/`updated_at` are DATETIME(6) with no DEFAULT on purpose: the application always
--- writes them itself from the injected Clock (OurInfoGatewayImpl), never relying on the server.
+-- writes them itself from the injected Clock (the database write adapters), never relying on the server.
 
 CREATE TABLE IF NOT EXISTS label (id INT AUTO_INCREMENT PRIMARY KEY, canonical_name VARCHAR(255) NOT NULL, display_name VARCHAR(255) NOT NULL, created_at DATETIME(6) NOT NULL);
 ALTER TABLE label ADD CONSTRAINT label_canonical_name_unique UNIQUE (canonical_name);
@@ -23,6 +23,9 @@ ALTER TABLE label_candidate_owner ADD CONSTRAINT label_candidate_owner_candidate
 CREATE TABLE IF NOT EXISTS track (id INT AUTO_INCREMENT PRIMARY KEY, spotify_id VARCHAR(64) NOT NULL, isrc VARCHAR(32) NOT NULL, `name` VARCHAR(255) NOT NULL, created_at DATETIME(6) NOT NULL);
 ALTER TABLE track ADD CONSTRAINT track_spotify_id_unique UNIQUE (spotify_id);
 ALTER TABLE track ADD CONSTRAINT track_isrc_unique UNIQUE (isrc);
+CREATE TABLE IF NOT EXISTS album (id INT AUTO_INCREMENT PRIMARY KEY, spotify_id VARCHAR(64) NOT NULL, `name` VARCHAR(255) NOT NULL, release_date VARCHAR(10) NOT NULL, release_date_precision VARCHAR(10) NOT NULL, album_type VARCHAR(32) NOT NULL, created_at DATETIME(6) NOT NULL);
+ALTER TABLE album ADD CONSTRAINT album_spotify_id_unique UNIQUE (spotify_id);
+CREATE TABLE IF NOT EXISTS album_track (album_id INT, track_id INT, created_at DATETIME(6) NOT NULL, CONSTRAINT pk_album_track PRIMARY KEY (album_id, track_id), CONSTRAINT fk_album_track_album_id__id FOREIGN KEY (album_id) REFERENCES album(id) ON DELETE RESTRICT ON UPDATE RESTRICT, CONSTRAINT fk_album_track_track_id__id FOREIGN KEY (track_id) REFERENCES track(id) ON DELETE RESTRICT ON UPDATE RESTRICT);
 CREATE TABLE IF NOT EXISTS label_track (label_id INT, track_id INT, created_at DATETIME(6) NOT NULL, CONSTRAINT pk_label_track PRIMARY KEY (label_id, track_id), CONSTRAINT fk_label_track_label_id__id FOREIGN KEY (label_id) REFERENCES label(id) ON DELETE RESTRICT ON UPDATE RESTRICT, CONSTRAINT fk_label_track_track_id__id FOREIGN KEY (track_id) REFERENCES track(id) ON DELETE RESTRICT ON UPDATE RESTRICT);
 CREATE TABLE IF NOT EXISTS spotify_account (id INT AUTO_INCREMENT PRIMARY KEY, spotify_user_id VARCHAR(64) NOT NULL, refresh_token VARCHAR(512) NOT NULL, scopes VARCHAR(255) NOT NULL, created_at DATETIME(6) NOT NULL, updated_at DATETIME(6) NOT NULL);
 ALTER TABLE spotify_account ADD CONSTRAINT spotify_account_spotify_user_id_unique UNIQUE (spotify_user_id);

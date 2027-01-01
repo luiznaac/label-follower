@@ -9,20 +9,22 @@ import org.springframework.stereotype.Service
 class LabelIntrospector(
     private val ourInfoGateway: OurInfoGateway,
     private val labelDiscoverer: LabelDiscoverer,
+    private val trackRecorder: TrackRecorder,
 ) {
 
     fun discoverNewTracksFrom(lookup: TrackLookup): Set<Track> =
         discoverNewTracksFrom(resolvedLabel(lookup))
 
     fun discoverNewTracksFrom(label: Label): Set<Track> {
-        val labelTracks = labelDiscoverer.discover(label).acceptedAlbums
-            .flatMap { it.tracks }
-            .toSet()
-        val ourTracks = ourInfoGateway.getTracksFrom(label).map { it.isrc }
-
-        return labelTracks.filterNot { ourTracks.contains(it.isrc) }.toSet().also {
-            ourInfoGateway.saveTracks(it, label)
+        val acceptedAlbums = labelDiscoverer.discover(label).acceptedAlbums
+        val knownIsrcs = ourInfoGateway.knownTrackIsrcs(label.canonicalName)
+        val newTracks = acceptedAlbums.flatMap { it.tracks }.filterNot { it.isrc in knownIsrcs }.toSet()
+        if (newTracks.isNotEmpty()) {
+            val newIsrcs = newTracks.map { it.isrc }.toSet()
+            val discoveredAlbums = acceptedAlbums.filter { album -> album.tracks.any { it.isrc in newIsrcs } }.toSet()
+            trackRecorder.record(label, discoveredAlbums)
         }
+        return newTracks
     }
 
     fun introspectFrom(lookup: TrackLookup): Set<Track> =

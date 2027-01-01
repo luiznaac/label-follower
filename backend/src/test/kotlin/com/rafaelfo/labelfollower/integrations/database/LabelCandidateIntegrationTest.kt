@@ -7,6 +7,7 @@ import com.rafaelfo.labelfollower.models.CandidateStatus
 import com.rafaelfo.labelfollower.models.CandidateTriggerSource
 import com.rafaelfo.labelfollower.models.Label
 import com.rafaelfo.labelfollower.usecases.OurInfoGateway
+import com.rafaelfo.labelfollower.usecases.TrackRecorder
 import com.rafaelfo.labelfollower.usecases.error.ConflictException
 import com.rafaelfo.labelfollower.usecases.error.InvalidArgumentException
 import com.rafaelfo.labelfollower.usecases.error.ResourceNotFoundException
@@ -35,7 +36,7 @@ class LabelCandidateIntegrationTest : StringSpec({
 
     "persists a candidate with its evidence, snapshot fields and owner set through real MySQL" {
         val gateway = getBean<OurInfoGateway>()
-        gateway.saveLabel(label)
+        getBean<TrackRecorder>().record(label, emptySet())
 
         val candidate = gateway.recordCandidate(label, evidence)
 
@@ -52,8 +53,9 @@ class LabelCandidateIntegrationTest : StringSpec({
     "deduplicates candidates by label and spotify album id" {
         val gateway = getBean<OurInfoGateway>()
         val otherLabel = Label.seed("Hospital Records", ownerKeys = setOf("hospital records"))
-        gateway.saveLabel(label)
-        gateway.saveLabel(otherLabel)
+        val recorder = getBean<TrackRecorder>()
+        recorder.record(label, emptySet())
+        recorder.record(otherLabel, emptySet())
 
         val first = gateway.recordCandidate(label, evidence)
         val rediscovered = gateway.recordCandidate(
@@ -73,7 +75,7 @@ class LabelCandidateIntegrationTest : StringSpec({
 
     "a rejected candidate stays rejected on rediscovery" {
         val gateway = getBean<OurInfoGateway>()
-        gateway.saveLabel(label)
+        getBean<TrackRecorder>().record(label, emptySet())
         val candidate = gateway.recordCandidate(label, evidence)
 
         val rejected = gateway.decideCandidate(candidate.id, CandidateStatus.REJECTED)
@@ -86,7 +88,7 @@ class LabelCandidateIntegrationTest : StringSpec({
 
     "a decided candidate is immutable" {
         val gateway = getBean<OurInfoGateway>()
-        gateway.saveLabel(label)
+        getBean<TrackRecorder>().record(label, emptySet())
         val candidate = gateway.recordCandidate(label, evidence)
 
         val accepted = gateway.decideCandidate(candidate.id, CandidateStatus.ACCEPTED)
@@ -101,7 +103,7 @@ class LabelCandidateIntegrationTest : StringSpec({
 
     "a candidate cannot be decided back to pending" {
         val gateway = getBean<OurInfoGateway>()
-        gateway.saveLabel(label)
+        getBean<TrackRecorder>().record(label, emptySet())
         val candidate = gateway.recordCandidate(label, evidence)
 
         shouldThrow<InvalidArgumentException> {
