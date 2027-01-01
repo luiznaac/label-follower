@@ -1,10 +1,17 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createServer, createStub, DEFAULT_CLIENT_ID, DEFAULT_CLIENT_SECRET } from "./spotify-stub.mjs";
+import {
+  createServer,
+  createStub,
+  DEFAULT_CLIENT_ID,
+  DEFAULT_CLIENT_SECRET,
+  parseFixtures,
+} from "./spotify-stub.mjs";
 
 const AUTH = `Basic ${Buffer.from(`${DEFAULT_CLIENT_ID}:${DEFAULT_CLIENT_SECRET}`).toString("base64")}`;
 const BAD_AUTH = `Basic ${Buffer.from(`${DEFAULT_CLIENT_ID}:wrong`).toString("base64")}`;
 const BEARER = { authorization: "Bearer dev-access-token" };
+const JSON_HEADERS = { ...BEARER, "content-type": "application/json" };
 
 function call(stub, method, url, { headers = {}, body = "" } = {}) {
   const response = stub.handle({ method, url, headers, body });
@@ -90,7 +97,7 @@ test("search by label returns that label's albums", () => {
   const response = call(
     stub,
     "GET",
-    `/v1/search?q=label%3A%22Monstercat%22&type=album&limit=50&offset=0`,
+    `/v1/search?q=label%3A%22Monstercat%22&type=album&limit=10&offset=0`,
     { headers: BEARER },
   );
   assert.equal(response.status, 200);
@@ -125,15 +132,15 @@ test("me returns the fixture user id", () => {
 
 test("playlist creation and track appending are recorded for evidence", () => {
   const stub = createStub();
-  const created = call(stub, "POST", "/v1/users/dev-user/playlists", {
-    headers: BEARER,
+  const created = call(stub, "POST", "/v1/me/playlists", {
+    headers: JSON_HEADERS,
     body: JSON.stringify({ name: "acceptance" }),
   });
   assert.equal(created.status, 201);
   const playlistId = created.json.id;
 
-  const appended = call(stub, "POST", `/v1/playlists/${playlistId}/tracks`, {
-    headers: BEARER,
+  const appended = call(stub, "POST", `/v1/playlists/${playlistId}/items`, {
+    headers: JSON_HEADERS,
     body: JSON.stringify({ uris: ["spotify:track:trk-mon-2"] }),
   });
   assert.equal(appended.status, 201);
@@ -142,6 +149,391 @@ test("playlist creation and track appending are recorded for evidence", () => {
   assert.equal(evidence.status, 200);
   assert.equal(evidence.json.playlists.length, 1);
   assert.deepEqual(evidence.json.playlists[0].uris, ["spotify:track:trk-mon-2"]);
+});
+
+test("API errors use Spotify's error envelope and token errors stay RFC 6749", () => {
+  const stub = createStub();
+
+  const unauthorized = call(stub, "GET", "/v1/me");
+  assert.equal(unauthorized.status, 401);
+  assert.equal(unauthorized.json.error.status, 401);
+  assert.equal(typeof unauthorized.json.error.message, "string");
+
+  const notFound = call(stub, "GET", "/v1/albums/album-unknown", { headers: BEARER });
+  assert.equal(notFound.status, 404);
+  assert.equal(notFound.json.error.status, 404);
+  assert.equal(typeof notFound.json.error.message, "string");
+
+  const badClient = token(stub, { grant_type: "client_credentials" }, BAD_AUTH);
+  assert.equal(badClient.status, 401);
+  assert.equal(badClient.json.error, "invalid_client");
+  assert.equal(typeof badClient.json.error_description, "string");
+
+  const missingCode = token(stub, { grant_type: "authorization_code" });
+  assert.equal(missingCode.status, 400);
+  assert.equal(missingCode.json.error, "invalid_request");
+});
+
+test("writes require an application/json Content-Type", () => {
+  const stub = createStub();
+
+  const missing = call(stub, "POST", "/v1/me/playlists", {
+    headers: BEARER,
+    body: JSON.stringify({ name: "acceptance" }),
+  });
+  assert.equal(missing.status, 400);
+  assert.equal(missing.json.error.status, 400);
+
+  const wrong = call(stub, "POST", "/v1/me/playlists", {
+    headers: { ...BEARER, "content-type": "text/plain" },
+    body: JSON.stringify({ name: "acceptance" }),
+  });
+  assert.equal(wrong.status, 400);
+
+  const created = call(stub, "POST", "/v1/me/playlists", {
+    headers: { ...BEARER, "content-type": "application/json; charset=utf-8" },
+    body: JSON.stringify({ name: "acceptance" }),
+  });
+  assert.equal(created.status, 201);
+  const playlistId = created.json.id;
+
+  const addWithoutContentType = call(stub, "POST", `/v1/playlists/${playlistId}/items`, {
+    headers: BEARER,
+    body: JSON.stringify({ uris: ["spotify:track:trk-mon-1"] }),
+  });
+  assert.equal(addWithoutContentType.status, 400);
+  assert.deepEqual(stub.playlists[0].uris, []);
+});
+
+test("search enforces the limit and offset caps and pages results", () => {
+  const stub = createStub();
+
+  const zeroLimit = call(stub, "GET", "/v1/search?q=isrc%3AUSNC10000001&type=track&limit=0", {
+    headers: BEARER,
+  });
+  assert.equal(zeroLimit.status, 400);
+  assert.equal(zeroLimit.json.error.status, 400);
+
+  const highLimit = call(stub, "GET", "/v1/search?q=isrc%3AUSNC10000001&type=track&limit=11", {
+    headers: BEARER,
+  });
+  assert.equal(highLimit.status, 400);
+
+  const tooDeep = call(
+    stub,
+    "GET",
+    "/v1/search?q=label%3A%22Monstercat%22&type=album&limit=10&offset=991",
+    { headers: BEARER },
+  );
+  assert.equal(tooDeep.status, 400);
+
+  const atCap = call(
+    stub,
+    "GET",
+    "/v1/search?q=label%3A%22Monstercat%22&type=album&limit=10&offset=990",
+    { headers: BEARER },
+  );
+  assert.equal(atCap.status, 200);
+
+  const page = call(
+    stub,
+    "GET",
+    "/v1/search?q=label%3A%22Monstercat%22&type=album&limit=1&offset=1",
+    { headers: BEARER },
+  );
+  assert.equal(page.status, 200);
+  assert.equal(page.json.albums.total, 2);
+  assert.equal(page.json.albums.items.length, 1);
+  assert.equal(page.json.albums.items[0].id, "album-mon-2");
+});
+
+test("bulk album and track lookups enforce their id caps", () => {
+  const stub = createStub();
+  const manyAlbums = Array.from({ length: 21 }, (_, index) => `album-${index}`).join(",");
+  const twentyAlbums = Array.from({ length: 20 }, (_, index) => `album-${index}`).join(",");
+  const manyTracks = Array.from({ length: 101 }, (_, index) => `trk-${index}`).join(",");
+  const hundredTracks = Array.from({ length: 100 }, (_, index) => `trk-${index}`).join(",");
+
+  assert.equal(call(stub, "GET", `/v1/albums?ids=${manyAlbums}`, { headers: BEARER }).status, 400);
+  assert.equal(call(stub, "GET", `/v1/albums?ids=${twentyAlbums}`, { headers: BEARER }).status, 200);
+  assert.equal(call(stub, "GET", `/v1/tracks?ids=${manyTracks}`, { headers: BEARER }).status, 400);
+  assert.equal(call(stub, "GET", `/v1/tracks?ids=${hundredTracks}`, { headers: BEARER }).status, 200);
+  assert.equal(call(stub, "GET", "/v1/albums", { headers: BEARER }).status, 400);
+  assert.equal(call(stub, "GET", "/v1/tracks", { headers: BEARER }).status, 400);
+});
+
+test("bulk lookups keep null slots for unknown ids", () => {
+  const stub = createStub();
+
+  const albums = call(stub, "GET", "/v1/albums?ids=album-mon-1,album-unknown,album-ncs-1", {
+    headers: BEARER,
+  });
+  assert.equal(albums.status, 200);
+  assert.equal(albums.json.albums.length, 3);
+  assert.equal(albums.json.albums[0].id, "album-mon-1");
+  assert.equal(albums.json.albums[1], null);
+  assert.equal(albums.json.albums[2].id, "album-ncs-1");
+
+  const tracks = call(stub, "GET", "/v1/tracks?ids=trk-mon-1,trk-unknown,trk-ncs-1", {
+    headers: BEARER,
+  });
+  assert.equal(tracks.status, 200);
+  assert.equal(tracks.json.tracks.length, 3);
+  assert.equal(tracks.json.tracks[0].id, "trk-mon-1");
+  assert.equal(tracks.json.tracks[1], null);
+  assert.equal(tracks.json.tracks[2].id, "trk-ncs-1");
+});
+
+test("a track embeds a simplified album while the album route stays full", () => {
+  const stub = createStub();
+  const response = call(stub, "GET", "/v1/search?q=isrc%3AUSNC10000001&type=track", {
+    headers: BEARER,
+  });
+  const [track] = response.json.tracks.items;
+  assert.equal(track.album.id, "album-ncs-1");
+  assert.equal(track.album.name, "NCS Releases Vol. 1");
+  assert.equal(track.album.release_date, "2023-05-01");
+  assert.equal(track.album.label, undefined);
+  assert.equal(track.album.copyrights, undefined);
+  assert.equal(track.album.tracks, undefined);
+
+  const full = call(stub, "GET", "/v1/albums/album-ncs-1", { headers: BEARER });
+  assert.equal(full.status, 200);
+  assert.equal(full.json.label, "NCS");
+  assert.equal(full.json.tracks.items.length, 1);
+  assert.ok(full.json.copyrights.length > 0);
+});
+
+test("the current playlist routes create, add items and read them back", () => {
+  const stub = createStub();
+  const created = call(stub, "POST", "/v1/me/playlists", {
+    headers: JSON_HEADERS,
+    body: JSON.stringify({ name: "acceptance" }),
+  });
+  assert.equal(created.status, 201);
+  const playlistId = created.json.id;
+
+  const added = call(stub, "POST", `/v1/playlists/${playlistId}/items`, {
+    headers: JSON_HEADERS,
+    body: JSON.stringify({
+      uris: ["spotify:track:trk-mon-1", "spotify:track:trk-ncs-2"],
+    }),
+  });
+  assert.equal(added.status, 201);
+
+  const items = call(stub, "GET", `/v1/playlists/${playlistId}/items`, { headers: BEARER });
+  assert.equal(items.status, 200);
+  assert.equal(items.json.total, 2);
+  assert.equal(items.json.items.length, 2);
+  assert.equal(items.json.items[0].track.id, "trk-mon-1");
+  assert.equal(items.json.items[0].track.uri, "spotify:track:trk-mon-1");
+  assert.equal(items.json.items[1].track.id, "trk-ncs-2");
+
+  const evidence = call(stub, "GET", "/_stub/playlists");
+  assert.deepEqual(evidence.json.playlists[0].uris, [
+    "spotify:track:trk-mon-1",
+    "spotify:track:trk-ncs-2",
+  ]);
+
+  const missingPlaylist = call(stub, "GET", "/v1/playlists/acceptance-playlist-999/items", {
+    headers: BEARER,
+  });
+  assert.equal(missingPlaylist.status, 404);
+  assert.equal(missingPlaylist.json.error.status, 404);
+});
+
+test("quota 429 speaks the error envelope with QUOTA_EXCEEDED", () => {
+  const stub = createStub({
+    fixtures: [{ fixture: "quota-exceeded", operation: "search" }],
+  });
+
+  const quota = call(stub, "GET", "/v1/search?q=isrc%3AUSNC10000001&type=track", {
+    headers: BEARER,
+  });
+  assert.equal(quota.status, 429);
+  assert.equal(quota.json.error.status, 429);
+  assert.equal(quota.json.error.reason, "QUOTA_EXCEEDED");
+  assert.equal(typeof quota.json.error.message, "string");
+
+  const next = call(stub, "GET", "/v1/search?q=isrc%3AUSNC10000001&type=track", {
+    headers: BEARER,
+  });
+  assert.equal(next.status, 200);
+});
+
+test("refresh-invalid-grant shortens the exchanged token and fails refreshes in order", () => {
+  const stub = createStub({
+    fixtures: [{ fixture: "refresh-invalid-grant", count: 2 }],
+  });
+
+  const exchanged = token(stub, {
+    grant_type: "authorization_code",
+    code: "dev-authorization-code",
+    redirect_uri: "http://127.0.0.1:8121/callback",
+  });
+  assert.equal(exchanged.status, 200);
+  assert.ok(exchanged.json.expires_in < 60);
+
+  const firstRefresh = token(stub, {
+    grant_type: "refresh_token",
+    refresh_token: exchanged.json.refresh_token,
+  });
+  assert.equal(firstRefresh.status, 400);
+  assert.deepEqual(firstRefresh.json, { error: "invalid_grant" });
+
+  const secondRefresh = token(stub, {
+    grant_type: "refresh_token",
+    refresh_token: exchanged.json.refresh_token,
+  });
+  assert.equal(secondRefresh.status, 400);
+  assert.deepEqual(secondRefresh.json, { error: "invalid_grant" });
+
+  const thirdRefresh = token(stub, {
+    grant_type: "refresh_token",
+    refresh_token: exchanged.json.refresh_token,
+  });
+  assert.equal(thirdRefresh.status, 200);
+  assert.ok(thirdRefresh.json.access_token);
+
+  const laterExchange = token(stub, {
+    grant_type: "authorization_code",
+    code: "dev-authorization-code",
+    redirect_uri: "http://127.0.0.1:8121/callback",
+  });
+  assert.equal(laterExchange.status, 200);
+  assert.equal(laterExchange.json.expires_in, 3600);
+});
+
+test("playlist-add-fail fails only the designated label, in order, without retry-after", () => {
+  const stub = createStub({
+    fixtures: [{ fixture: "playlist-add-fail", label: "NCS", count: 2 }],
+  });
+  const ncs = call(stub, "POST", "/v1/me/playlists", {
+    headers: JSON_HEADERS,
+    body: JSON.stringify({ name: "2026-NCS Releases" }),
+  }).json.id;
+  const monstercat = call(stub, "POST", "/v1/me/playlists", {
+    headers: JSON_HEADERS,
+    body: JSON.stringify({ name: "2026-Monstercat" }),
+  }).json.id;
+
+  const otherLabel = call(stub, "POST", `/v1/playlists/${monstercat}/items`, {
+    headers: JSON_HEADERS,
+    body: JSON.stringify({ uris: ["spotify:track:trk-mon-1"] }),
+  });
+  assert.equal(otherLabel.status, 201);
+
+  const deceptive = call(stub, "POST", "/v1/me/playlists", {
+    headers: JSON_HEADERS,
+    body: JSON.stringify({ name: "NCS mix" }),
+  }).json.id;
+  const nonMatchingTrack = call(stub, "POST", `/v1/playlists/${deceptive}/items`, {
+    headers: JSON_HEADERS,
+    body: JSON.stringify({ uris: ["spotify:track:trk-mon-1"] }),
+  });
+  assert.equal(nonMatchingTrack.status, 201);
+
+  const failedOnce = call(stub, "POST", `/v1/playlists/${ncs}/items`, {
+    headers: JSON_HEADERS,
+    body: JSON.stringify({ uris: ["spotify:track:trk-ncs-1"] }),
+  });
+  assert.equal(failedOnce.status, 500);
+  assert.equal(failedOnce.json.error.status, 500);
+  assert.equal(failedOnce.headers["retry-after"], undefined);
+  assert.equal(failedOnce.headers["Retry-After"], undefined);
+  assert.deepEqual(stub.playlists.find((playlist) => playlist.id === ncs).uris, []);
+
+  const failedTwice = call(stub, "POST", `/v1/playlists/${ncs}/items`, {
+    headers: JSON_HEADERS,
+    body: JSON.stringify({ uris: ["spotify:track:trk-ncs-1"] }),
+  });
+  assert.equal(failedTwice.status, 500);
+
+  const succeeded = call(stub, "POST", `/v1/playlists/${ncs}/items`, {
+    headers: JSON_HEADERS,
+    body: JSON.stringify({ uris: ["spotify:track:trk-ncs-1"] }),
+  });
+  assert.equal(succeeded.status, 201);
+  assert.deepEqual(stub.playlists.find((playlist) => playlist.id === ncs).uris, [
+    "spotify:track:trk-ncs-1",
+  ]);
+});
+
+test("playlist-add-hold delays the designated label add once and then releases it", () => {
+  const stub = createStub({
+    fixtures: [{ fixture: "playlist-add-hold", label: "NCS", holdMs: 50 }],
+  });
+  const ncs = call(stub, "POST", "/v1/me/playlists", {
+    headers: JSON_HEADERS,
+    body: JSON.stringify({ name: "NCS" }),
+  }).json.id;
+
+  const held = call(stub, "POST", `/v1/playlists/${ncs}/items`, {
+    headers: JSON_HEADERS,
+    body: JSON.stringify({ uris: ["spotify:track:trk-ncs-1"] }),
+  });
+  assert.equal(held.status, 201);
+  assert.equal(held.delayMs, 50);
+  assert.deepEqual(stub.playlists.find((playlist) => playlist.id === ncs).uris, [
+    "spotify:track:trk-ncs-1",
+  ]);
+
+  const released = call(stub, "POST", `/v1/playlists/${ncs}/items`, {
+    headers: JSON_HEADERS,
+    body: JSON.stringify({ uris: ["spotify:track:trk-ncs-2"] }),
+  });
+  assert.equal(released.status, 201);
+  assert.equal(released.delayMs, undefined);
+});
+
+test("the HTTP layer holds a playlist-add response for the fixture window", async () => {
+  const stub = createStub({
+    fixtures: [{ fixture: "playlist-add-hold", label: "NCS", holdMs: 120 }],
+  });
+  const server = createServer({ stub });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address();
+  const base = `http://127.0.0.1:${port}`;
+  try {
+    const created = await fetch(`${base}/v1/me/playlists`, {
+      method: "POST",
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ name: "NCS" }),
+    });
+    const playlistId = (await created.json()).id;
+
+    const started = Date.now();
+    const first = fetch(`${base}/v1/playlists/${playlistId}/items`, {
+      method: "POST",
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ uris: ["spotify:track:trk-ncs-1"] }),
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const second = fetch(`${base}/v1/playlists/${playlistId}/items`, {
+      method: "POST",
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ uris: ["spotify:track:trk-ncs-2"] }),
+    });
+
+    const secondResponse = await second;
+    assert.equal(secondResponse.status, 201);
+    const secondElapsed = Date.now() - started;
+    const firstResponse = await first;
+    assert.equal(firstResponse.status, 201);
+    const firstElapsed = Date.now() - started;
+
+    assert.ok(secondElapsed < 100, `second add took ${secondElapsed}ms`);
+    assert.ok(firstElapsed >= 110, `held add took only ${firstElapsed}ms`);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test("fixtures are parsed from startup JSON and reject unknown names", () => {
+  assert.deepEqual(parseFixtures(""), []);
+  const parsed = parseFixtures(JSON.stringify([{ fixture: "refresh-invalid-grant", count: 2 }]));
+  assert.equal(parsed[0].fixture, "refresh-invalid-grant");
+  assert.throws(() => createStub({ fixtures: [{ fixture: "not-a-fixture" }] }), /fixture/i);
 });
 
 test("protected routes require a bearer token", () => {
