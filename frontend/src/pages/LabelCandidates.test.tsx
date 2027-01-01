@@ -155,6 +155,49 @@ describe("LabelCandidates", () => {
     expect(await screen.findByText("Nenhum candidato pendente.")).toBeTruthy();
   });
 
+  it("lets the user choose alias/owners and defaults both flags to true on a per-row confirm", async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    await screen.findByText("Neon Drift");
+    const aliasToggle = screen.getByRole("checkbox", { name: "Adicionar apelido" });
+    const ownersToggle = screen.getByRole("checkbox", { name: "Adicionar donos ℗" });
+    expect((aliasToggle as HTMLInputElement).checked).toBe(true);
+    expect((ownersToggle as HTMLInputElement).checked).toBe(true);
+
+    await user.click(within(rowFor("Neon Drift")).getByRole("button", { name: "Confirmar" }));
+
+    await waitFor(() => {
+      expect(mocked.confirmCandidate).toHaveBeenCalledTimes(1);
+      expect(mocked.confirmCandidate).toHaveBeenCalledWith(1, {
+        addAlias: true,
+        addOwners: true,
+      });
+    });
+  });
+
+  it.each([
+    { label: "alias off", alias: false, owners: true },
+    { label: "owners off", alias: true, owners: false },
+    { label: "both off", alias: false, owners: false },
+  ])("sends the selected flags on a per-row confirm ($label)", async ({ alias, owners }) => {
+    const user = userEvent.setup();
+    renderPage();
+
+    await screen.findByText("Neon Drift");
+    if (!alias) await user.click(screen.getByRole("checkbox", { name: "Adicionar apelido" }));
+    if (!owners) await user.click(screen.getByRole("checkbox", { name: "Adicionar donos ℗" }));
+    await user.click(within(rowFor("Neon Drift")).getByRole("button", { name: "Confirmar" }));
+
+    await waitFor(() => {
+      expect(mocked.confirmCandidate).toHaveBeenCalledTimes(1);
+      expect(mocked.confirmCandidate).toHaveBeenCalledWith(1, {
+        addAlias: alias,
+        addOwners: owners,
+      });
+    });
+  });
+
   it("confirms a single row through its own request and updates the pending table", async () => {
     const user = userEvent.setup();
     renderPage();
@@ -164,7 +207,10 @@ describe("LabelCandidates", () => {
 
     await waitFor(() => {
       expect(mocked.confirmCandidate).toHaveBeenCalledTimes(1);
-      expect(mocked.confirmCandidate).toHaveBeenCalledWith(1);
+      expect(mocked.confirmCandidate).toHaveBeenCalledWith(1, {
+        addAlias: true,
+        addOwners: true,
+      });
     });
     await waitFor(() => {
       expect(screen.queryByText("Neon Drift")).toBeNull();
@@ -202,13 +248,30 @@ describe("LabelCandidates", () => {
     await waitFor(() => {
       expect(mocked.confirmCandidate).toHaveBeenCalledTimes(2);
     });
-    expect(mocked.confirmCandidate).toHaveBeenCalledWith(1);
-    expect(mocked.confirmCandidate).toHaveBeenCalledWith(2);
+    expect(mocked.confirmCandidate).toHaveBeenCalledWith(1, { addAlias: true, addOwners: true });
+    expect(mocked.confirmCandidate).toHaveBeenCalledWith(2, { addAlias: true, addOwners: true });
     await waitFor(() => {
       expect(screen.queryByText("Neon Drift")).toBeNull();
       expect(screen.queryByText("Second Horizon")).toBeNull();
     });
     expect(screen.getByText("Signal & Noise")).toBeTruthy();
+  });
+
+  it("bulk-confirms with the selected flags sent per candidate", async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    await screen.findByText("Neon Drift");
+    await user.click(screen.getByRole("checkbox", { name: "Adicionar donos ℗" }));
+    await user.click(screen.getByRole("checkbox", { name: "Selecionar Neon Drift" }));
+    await user.click(screen.getByRole("checkbox", { name: "Selecionar Second Horizon" }));
+    await user.click(screen.getByRole("button", { name: "Confirmar selecionados" }));
+
+    await waitFor(() => {
+      expect(mocked.confirmCandidate).toHaveBeenCalledTimes(2);
+    });
+    expect(mocked.confirmCandidate).toHaveBeenCalledWith(1, { addAlias: true, addOwners: false });
+    expect(mocked.confirmCandidate).toHaveBeenCalledWith(2, { addAlias: true, addOwners: false });
   });
 
   it("bulk-rejects every selected row with one request per candidate", async () => {
