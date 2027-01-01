@@ -1,11 +1,58 @@
 import { ApiError } from "../api/client.ts";
 import { useConsolidate, useDisconnectSpotify, useSpotifyStatus } from "../api/queries.ts";
+import type { ConsolidateOutcome } from "../api/types.ts";
 import { SpotifyConnectButton } from "../components/SpotifyConnectButton.tsx";
+import {
+  type ConsolidateOutcomeRow,
+  consolidateErrorState,
+  consolidateOutcomeRows,
+} from "../lib/consolidate.ts";
+
+function OutcomeRow({ row }: { row: ConsolidateOutcomeRow }) {
+  return (
+    <li
+      data-testid="consolidate-outcome-row"
+      className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-surface-800 bg-surface-850 p-3 text-sm"
+    >
+      <span className="font-medium text-neutral-100">{row.label}</span>
+      <span className="text-neutral-300">{row.summary}</span>
+      {row.playlistUrl && (
+        <a
+          href={row.playlistUrl}
+          target="_blank"
+          rel="noreferrer"
+          className="text-brand-400 hover:text-brand-300"
+        >
+          Abrir playlist
+        </a>
+      )}
+      {row.stageLabel && <span className="text-red-400">{row.stageLabel}</span>}
+      {row.errorDetail && <span className="text-xs text-neutral-400">{row.errorDetail}</span>}
+    </li>
+  );
+}
+
+function OutcomeList({ outcomes }: { outcomes: ConsolidateOutcome[] }) {
+  if (outcomes.length === 0) {
+    return <p className="text-sm text-neutral-400">Nenhuma gravadora cadastrada ainda.</p>;
+  }
+  return (
+    <ul className="space-y-2">
+      {consolidateOutcomeRows(outcomes).map((row) => (
+        <OutcomeRow key={row.label} row={row} />
+      ))}
+    </ul>
+  );
+}
 
 export function Consolidate() {
   const status = useSpotifyStatus();
   const disconnect = useDisconnectSpotify();
   const consolidate = useConsolidate();
+
+  const apiError = consolidate.error instanceof ApiError ? consolidate.error : null;
+  const errorState = consolidate.isError ? consolidateErrorState(apiError?.code ?? null) : null;
+  const errorOutcomes = apiError?.outcomes ?? null;
 
   return (
     <div className="space-y-6">
@@ -47,25 +94,39 @@ export function Consolidate() {
             {consolidate.isPending ? "Consolidando…" : "Consolidar todas as gravadoras"}
           </button>
 
-          {consolidate.isPending && (
-            <p className="max-w-prose rounded-md border border-surface-800 bg-surface-850 p-3 text-xs text-neutral-400">
-              Isso percorre cada gravadora e cria playlists na sua conta do Spotify. Pode levar
-              alguns minutos e não retorna um detalhamento — acompanhe o console do backend.
+          {!consolidate.isSuccess && !consolidate.isError && (
+            <p className="max-w-prose text-xs text-neutral-400">
+              A consolidação cria uma playlist por gravadora e lista o resultado ao final.
             </p>
           )}
+
           {consolidate.isSuccess && (
-            <p data-testid="consolidate-success" className="text-sm text-brand-400">
-              Pronto — confira as playlists novas no seu Spotify.
-            </p>
+            <div className="space-y-3">
+              <p data-testid="consolidate-success" className="text-sm text-brand-400">
+                Consolidação concluída.
+              </p>
+              <OutcomeList outcomes={consolidate.data.outcomes} />
+            </div>
           )}
+
           {consolidate.isError &&
-            (consolidate.error instanceof ApiError &&
-            consolidate.error.code === "unauthenticated" ? (
+            (errorState === "unauthenticated" ? (
               <div className="space-y-3">
                 <p className="text-sm text-red-400">
                   Sua conexão com o Spotify expirou. Reconecte para continuar.
                 </p>
                 <SpotifyConnectButton />
+              </div>
+            ) : errorState === "conflict" ? (
+              <p data-testid="consolidate-conflict" className="text-sm text-red-400">
+                Já existe uma consolidação em andamento.
+              </p>
+            ) : errorState === "partial_failure" ? (
+              <div className="space-y-3">
+                <p data-testid="consolidate-partial-failure" className="text-sm text-red-400">
+                  Algumas gravadoras falharam ao consolidar.
+                </p>
+                {errorOutcomes && <OutcomeList outcomes={errorOutcomes} />}
               </div>
             ) : (
               <p className="text-sm text-red-400">

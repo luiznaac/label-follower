@@ -21,7 +21,7 @@ Module → key files → seam index for the `frontend/` lane, plus the app entry
 **Seam(s)**:
 
 - **Explorer** (`pages/Explorer.tsx`) — the ISRC in the URL search params drives three queries (track, catalogue, new-track discovery); the discover mutation is reset when the ISRC changes.
-- **Consolidate** (`pages/Consolidate.tsx`) — the Spotify connection gate: `useSpotifyStatus()` chooses connect vs the consolidate/disconnect controls.
+- **Consolidate** (`pages/Consolidate.tsx`) — the Spotify connection gate (`useSpotifyStatus()` chooses connect vs the consolidate/disconnect controls) plus the result surface: the pending hint, the 200 success summary with the per-label `OutcomeList` and empty copy, the 502 `partial_failure` message with the same list, and the 401 connect flow / 409 conflict message; consumes `lib/consolidate.ts` helpers and is pinned by jsdom render tests (`Consolidate.test.tsx`).
 - **Candidate confirmation** (`pages/LabelCandidates.tsx`) — the `/candidates` dense table (prototype Variant B): `useCandidates()` supplies the pending rows; per-row and bulk confirm/reject issue one request per selected candidate and refresh the pending table; evidence labels and Spotify album/track links come from the candidate row; its render tests run in jsdom (`LabelCandidates.test.tsx`).
 - **OAuth callback** (`pages/SpotifyCallback.tsx`) — exchanges the `code` once (`useRef` guard against React StrictMode's double effect) and navigates to `/consolidate`; the backend stores the token.
 
