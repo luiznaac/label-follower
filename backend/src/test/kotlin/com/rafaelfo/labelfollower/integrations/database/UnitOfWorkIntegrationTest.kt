@@ -28,6 +28,10 @@ class UnitOfWorkIntegrationTest : StringSpec({
         releaseDate = ReleaseDate.parse("2026-12-01"),
         albumType = "album",
         tracks = setOf(track),
+        reportedLabel = "Monstercat",
+        ownerKeys = emptySet(),
+        artistIds = emptySet(),
+        artistNames = emptyList(),
     )
 
     "nested calls join the unit-of-work transaction and roll back together" {

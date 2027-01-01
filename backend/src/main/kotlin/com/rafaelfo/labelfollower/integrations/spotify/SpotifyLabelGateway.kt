@@ -13,29 +13,34 @@ class SpotifyLabelGateway(
     private val spotifyHttpClient: SpotifyHttpClient,
 ) {
 
-    fun findAlbumsBy(label: Label): Set<SpotifyAlbum> = getAlbums(0, label)
+    fun findAlbumsBy(label: Label): Set<SpotifyAlbum> =
+        searchTerms(label)
+            .flatMap { term ->
+                fetchPaged(SEARCH_MAX_LIMIT, SEARCH_MAX_DEPTH) { offset -> searchPage(term, offset) }
+            }
+            .distinctBy { it.id }
+            .toSet()
 
-    private fun getAlbums(startingOffset: Int, label: Label): Set<SpotifyAlbum> {
+    private fun searchTerms(label: Label): List<String> =
+        (listOf(label.displayName) + label.aliases.sorted())
+            .filter { it.isNotBlank() }
+            .distinct()
+
+    private fun searchPage(term: String, offset: Int): Pair<List<SpotifyAlbum>, Int> {
         val response = spotifyAuth.withToken { token ->
             spotifyHttpClient.get(
                 url = spotifyConfig.apiUri,
                 path = "v1/search",
                 headers = mapOf("Authorization" to "Bearer $token"),
                 queryParameters = spotifySearchQuery(
-                    query = "label:\"${label.displayName}\"",
+                    query = "label:\"$term\"",
                     type = SpotifySearchType.ALBUM,
-                    offset = startingOffset,
+                    offset = offset,
                 ),
             )
         }.parsedBody<SearchResponse>()
 
         val albums = response.albums
-        val items = albums?.items.nonNullElements()
-        val nextOffset = nextSearchOffset(startingOffset, albums?.total ?: 0)
-        return if (nextOffset != null) {
-            getAlbums(nextOffset, label) + items
-        } else {
-            items.toSet()
-        }
+        return albums?.items.nonNullElements().orEmpty() to (albums?.total ?: 0)
     }
 }

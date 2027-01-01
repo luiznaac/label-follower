@@ -244,6 +244,10 @@ private fun album(
     releaseDate = ReleaseDate.parse(releaseDate),
     albumType = "album",
     tracks = tracks,
+    reportedLabel = "Monstercat",
+    ownerKeys = emptySet(),
+    artistIds = emptySet(),
+    artistNames = emptyList(),
 )
 
 private fun countQueries(block: () -> Unit): Int {

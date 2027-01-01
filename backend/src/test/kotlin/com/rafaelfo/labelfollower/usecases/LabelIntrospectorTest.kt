@@ -24,12 +24,16 @@ class LabelIntrospectorTest : StringSpec({
     val ourInfoGateway = mockk<OurInfoGateway>()
     val trackRecorder = mockk<TrackRecorder>()
     val clock = Clock.fixed(Instant.parse("2027-01-01T12:00:00Z"), ZoneOffset.UTC)
-    val introspector = LabelIntrospector(
+    val labelDiscoverer = LabelDiscoverer(
         externalInfoGateway = externalInfoGateway,
         ourInfoGateway = ourInfoGateway,
-        trackRecorder = trackRecorder,
         catalogWindow = CatalogWindow.parse("P3M"),
         clock = clock,
+    )
+    val introspector = LabelIntrospector(
+        ourInfoGateway = ourInfoGateway,
+        labelDiscoverer = labelDiscoverer,
+        trackRecorder = trackRecorder,
     )
     val interval = CatalogInterval(
         since = Instant.parse("2026-10-01T12:00:00Z"),
@@ -46,14 +50,15 @@ class LabelIntrospectorTest : StringSpec({
     "introspects from the carried label evidence in the configured rolling window" {
         val lookup = TrackLookup(track = track1, label = label)
         every { ourInfoGateway.getLabelBy(label.canonicalName) } returns null
-        every { externalInfoGateway.getAlbumsFrom(label, interval) } returns setOf(
+        every { externalInfoGateway.searchAlbums(label, interval) } returns setOf(
             album(id = "album-1", tracks = setOf(track1, track2)),
         )
+        every { externalInfoGateway.getAlbumsByArtists(label.artistIds, interval) } returns emptySet()
 
         introspector.introspectFrom(lookup) shouldBe setOf(track1, track2)
 
         verify(exactly = 1) {
-            externalInfoGateway.getAlbumsFrom(label, interval)
+            externalInfoGateway.searchAlbums(label, interval)
         }
         verify(exactly = 0) {
             externalInfoGateway.findTrackBy(any())
@@ -66,14 +71,15 @@ class LabelIntrospectorTest : StringSpec({
         val merged = stored.copy(copyrights = stored.copyrights + label.copyrights)
         val lookup = TrackLookup(track = track1, label = label)
         every { ourInfoGateway.getLabelBy(label.canonicalName) } returns stored
-        every { externalInfoGateway.getAlbumsFrom(merged, interval) } returns setOf(
+        every { externalInfoGateway.searchAlbums(merged, interval) } returns setOf(
             album(id = "album-1", tracks = setOf(track1)),
         )
+        every { externalInfoGateway.getAlbumsByArtists(merged.artistIds, interval) } returns emptySet()
 
         introspector.introspectFrom(lookup) shouldBe setOf(track1)
 
         verify(exactly = 1) {
-            externalInfoGateway.getAlbumsFrom(merged, interval)
+            externalInfoGateway.searchAlbums(merged, interval)
         }
         verify(exactly = 0) {
             trackRecorder.record(any(), any())
@@ -88,7 +94,8 @@ class LabelIntrospectorTest : StringSpec({
         val album1 = album(id = "album-1", tracks = setOf(alreadyFoundTrack1, newTrack1))
         val album2 = album(id = "album-2", tracks = setOf(alreadyFoundTrack2, newTrack2))
 
-        every { externalInfoGateway.getAlbumsFrom(label, interval) } returns setOf(album1, album2)
+        every { externalInfoGateway.searchAlbums(label, interval) } returns setOf(album1, album2)
+        every { externalInfoGateway.getAlbumsByArtists(label.artistIds, interval) } returns emptySet()
         every { ourInfoGateway.knownTrackIsrcs(label.canonicalName) } returns setOf(
             alreadyFoundTrack1.isrc,
             alreadyFoundTrack2.isrc,
@@ -98,7 +105,8 @@ class LabelIntrospectorTest : StringSpec({
         introspector.discoverNewTracksFrom(label) shouldBe setOf(newTrack1, newTrack2)
 
         verify(exactly = 1) {
-            externalInfoGateway.getAlbumsFrom(label, interval)
+            externalInfoGateway.searchAlbums(label, interval)
+            externalInfoGateway.getAlbumsByArtists(label.artistIds, interval)
             ourInfoGateway.knownTrackIsrcs(label.canonicalName)
             trackRecorder.record(label, setOf(album1, album2))
         }
@@ -110,7 +118,8 @@ class LabelIntrospectorTest : StringSpec({
         val knownAlbum = album(id = "album-known", tracks = setOf(knownTrack))
         val discoveredAlbum = album(id = "album-new", tracks = setOf(newTrack))
 
-        every { externalInfoGateway.getAlbumsFrom(label, interval) } returns setOf(knownAlbum, discoveredAlbum)
+        every { externalInfoGateway.searchAlbums(label, interval) } returns setOf(knownAlbum, discoveredAlbum)
+        every { externalInfoGateway.getAlbumsByArtists(label.artistIds, interval) } returns emptySet()
         every { ourInfoGateway.knownTrackIsrcs(label.canonicalName) } returns setOf(knownTrack.isrc)
         every { trackRecorder.record(any(), any()) } just Runs
 
@@ -122,9 +131,10 @@ class LabelIntrospectorTest : StringSpec({
     }
 
     "does not record anything when every track in the window is already known" {
-        every { externalInfoGateway.getAlbumsFrom(label, interval) } returns setOf(
+        every { externalInfoGateway.searchAlbums(label, interval) } returns setOf(
             album(id = "album-1", tracks = setOf(track1, track2)),
         )
+        every { externalInfoGateway.getAlbumsByArtists(label.artistIds, interval) } returns emptySet()
         every { ourInfoGateway.knownTrackIsrcs(label.canonicalName) } returns setOf(track1.isrc, track2.isrc)
 
         introspector.discoverNewTracksFrom(label) shouldBe emptySet()
@@ -138,14 +148,15 @@ class LabelIntrospectorTest : StringSpec({
         val lookup = TrackLookup(track = track1, label = label)
         val recentAlbum = album(id = "album-1", tracks = setOf(track1, track2))
         every { ourInfoGateway.getLabelBy(label.canonicalName) } returns null
-        every { externalInfoGateway.getAlbumsFrom(label, interval) } returns setOf(recentAlbum)
+        every { externalInfoGateway.searchAlbums(label, interval) } returns setOf(recentAlbum)
+        every { externalInfoGateway.getAlbumsByArtists(label.artistIds, interval) } returns emptySet()
         every { ourInfoGateway.knownTrackIsrcs(label.canonicalName) } returns setOf(track1.isrc)
         every { trackRecorder.record(any(), any()) } just Runs
 
         introspector.discoverNewTracksFrom(lookup) shouldBe setOf(track2)
 
         verify(exactly = 1) {
-            externalInfoGateway.getAlbumsFrom(label, interval)
+            externalInfoGateway.searchAlbums(label, interval)
             trackRecorder.record(label, setOf(recentAlbum))
         }
         verify(exactly = 0) {
@@ -155,12 +166,16 @@ class LabelIntrospectorTest : StringSpec({
 
     "resolve the same rolling window per read from the injected clock" {
         val mutableClock = MutableClock(Instant.parse("2027-01-01T12:00:00Z"))
-        val clockedIntrospector = LabelIntrospector(
+        val clockedDiscoverer = LabelDiscoverer(
             externalInfoGateway = externalInfoGateway,
             ourInfoGateway = ourInfoGateway,
-            trackRecorder = trackRecorder,
             catalogWindow = CatalogWindow.parse("P3M"),
             clock = mutableClock,
+        )
+        val clockedIntrospector = LabelIntrospector(
+            ourInfoGateway = ourInfoGateway,
+            labelDiscoverer = clockedDiscoverer,
+            trackRecorder = trackRecorder,
         )
         val laterInterval = CatalogInterval(
             since = Instant.parse("2026-11-15T08:00:00Z"),
@@ -170,20 +185,22 @@ class LabelIntrospectorTest : StringSpec({
         every { ourInfoGateway.getLabelBy(label.canonicalName) } returns null
         every { ourInfoGateway.knownTrackIsrcs(label.canonicalName) } returns emptySet()
         every { trackRecorder.record(any(), any()) } just Runs
-        every { externalInfoGateway.getAlbumsFrom(label, interval) } returns setOf(
+        every { externalInfoGateway.searchAlbums(label, interval) } returns setOf(
             album(id = "album-1", tracks = setOf(track1)),
         )
-        every { externalInfoGateway.getAlbumsFrom(label, laterInterval) } returns setOf(
+        every { externalInfoGateway.getAlbumsByArtists(label.artistIds, interval) } returns emptySet()
+        every { externalInfoGateway.searchAlbums(label, laterInterval) } returns setOf(
             album(id = "album-2", tracks = setOf(track2)),
         )
+        every { externalInfoGateway.getAlbumsByArtists(label.artistIds, laterInterval) } returns emptySet()
 
         clockedIntrospector.introspectFrom(lookup) shouldBe setOf(track1)
         mutableClock.now = Instant.parse("2027-02-15T08:00:00Z")
         clockedIntrospector.discoverNewTracksFrom(label) shouldBe setOf(track2)
 
         verify(exactly = 1) {
-            externalInfoGateway.getAlbumsFrom(label, interval)
-            externalInfoGateway.getAlbumsFrom(label, laterInterval)
+            externalInfoGateway.searchAlbums(label, interval)
+            externalInfoGateway.searchAlbums(label, laterInterval)
         }
     }
 })
@@ -194,4 +211,8 @@ private fun album(id: String, tracks: Set<Track>) = Album(
     releaseDate = ReleaseDate.parse("2026-12-01"),
     albumType = "album",
     tracks = tracks,
+    reportedLabel = "Label 1",
+    ownerKeys = emptySet(),
+    artistIds = emptySet(),
+    artistNames = emptyList(),
 )

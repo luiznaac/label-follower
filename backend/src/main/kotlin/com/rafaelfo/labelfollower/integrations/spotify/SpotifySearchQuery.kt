@@ -21,12 +21,3 @@ internal fun spotifySearchQuery(
         "offset" to offset.toString(),
     )
 }
-
-internal fun nextSearchOffset(currentOffset: Int, total: Int): Int? {
-    val nextOffset = currentOffset + SEARCH_MAX_LIMIT
-    return if (total > nextOffset && nextOffset + SEARCH_MAX_LIMIT <= SEARCH_MAX_DEPTH) {
-        nextOffset
-    } else {
-        null
-    }
-}

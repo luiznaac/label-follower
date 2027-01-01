@@ -1,9 +1,13 @@
 package com.rafaelfo.labelfollower.usecases
 
+import com.rafaelfo.labelfollower.models.CandidateEvidence
+import com.rafaelfo.labelfollower.models.CandidateStatus
 import com.rafaelfo.labelfollower.models.Label
+import com.rafaelfo.labelfollower.models.LabelCandidate
 
-// Read-only view of our own persisted label/track data. Every method is side-effect free; all
-// writes (label/copyright creation, upserts and links) live on the TrackRecorder write path.
+// View of our own persisted label/track data. Reads are side-effect free; label and track writes
+// live on the TrackRecorder write path. Candidate evidence persistence (record/decide) lives here
+// for label discovery, deduplicated by label + album and sticky once decided.
 interface OurInfoGateway {
 
     fun knownTrackIsrcs(canonicalKey: String): Set<String>
@@ -11,4 +15,12 @@ interface OurInfoGateway {
     fun getLabelBy(labelName: String): Label?
 
     fun getLabels(): Set<Label>
+
+    fun recordCandidate(label: Label, evidence: CandidateEvidence): LabelCandidate
+
+    fun getCandidates(status: CandidateStatus? = null): List<LabelCandidate>
+
+    fun getCandidate(candidateId: Int): LabelCandidate?
+
+    fun decideCandidate(candidateId: Int, status: CandidateStatus): LabelCandidate
 }

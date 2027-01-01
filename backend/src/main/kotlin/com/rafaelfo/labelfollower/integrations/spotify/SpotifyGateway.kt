@@ -1,5 +1,6 @@
 package com.rafaelfo.labelfollower.integrations.spotify
 
+import com.rafaelfo.labelfollower.integrations.spotify.models.SpotifyAlbum
 import com.rafaelfo.labelfollower.models.Album
 import com.rafaelfo.labelfollower.models.CatalogInterval
 import com.rafaelfo.labelfollower.models.Label
@@ -14,6 +15,7 @@ class SpotifyGateway(
     private val spotifyTrackGateway: SpotifyTrackGateway,
     private val spotifyAlbumGateway: SpotifyAlbumGateway,
     private val spotifyLabelGateway: SpotifyLabelGateway,
+    private val spotifyArtistGateway: SpotifyArtistGateway,
 ) : ExternalInfoGateway {
 
     override fun findTrackBy(isrc: String): TrackLookup? {
@@ -25,13 +27,33 @@ class SpotifyGateway(
         return TrackLookup(track = track, label = label)
     }
 
-    override fun getAlbumsFrom(label: Label, interval: CatalogInterval): Set<Album> {
-        val albums = spotifyLabelGateway.findAlbumsBy(label)
-            .map { it.requireId() }
-            .toSet()
-            .let { spotifyAlbumGateway.findAlbumsById(it) }
-            .filter { label.admits(it.requireLabel()) }
-            .filter { interval.contains(ReleaseDate.parse(it.requireReleaseDate())) }
+    override fun searchAlbums(label: Label, interval: CatalogInterval): Set<Album> =
+        toAlbums(
+            albumsWithin(
+                fullAlbums(spotifyLabelGateway.findAlbumsBy(label)),
+                interval,
+            ),
+        )
+
+    override fun getAlbumsByArtists(artistIds: Set<String>, interval: CatalogInterval): Set<Album> {
+        val inWindowIds = albumsWithin(
+            artistIds.flatMap { spotifyArtistGateway.findAlbumsByArtist(it) }.toSet(),
+            interval,
+        ).map { it.requireId() }.toSet()
+        return if (inWindowIds.isEmpty()) {
+            emptySet()
+        } else {
+            toAlbums(albumsWithin(spotifyAlbumGateway.findAlbumsById(inWindowIds), interval))
+        }
+    }
+
+    private fun fullAlbums(simplifiedAlbums: Set<SpotifyAlbum>): Set<SpotifyAlbum> =
+        spotifyAlbumGateway.findAlbumsById(simplifiedAlbums.map { it.requireId() }.toSet())
+
+    private fun albumsWithin(albums: Set<SpotifyAlbum>, interval: CatalogInterval): List<SpotifyAlbum> =
+        albums.filter { interval.contains(ReleaseDate.parse(it.requireReleaseDate())) }
+
+    private fun toAlbums(albums: List<SpotifyAlbum>): Set<Album> {
         val tracksById = tracksById(albums.flatMap { it.requireTrackItems() }.map { it.requireId() }.toSet())
 
         return albums.map { album ->
@@ -41,6 +63,10 @@ class SpotifyGateway(
                 releaseDate = ReleaseDate.parse(album.requireReleaseDate()),
                 albumType = album.requireAlbumType(),
                 tracks = album.requireTrackItems().mapNotNull { tracksById[it.requireId()] }.toSet(),
+                reportedLabel = album.requireLabel(),
+                ownerKeys = album.ownerKeys(),
+                artistIds = album.artistIds(),
+                artistNames = album.artistNames(),
             )
         }.toSet()
     }
