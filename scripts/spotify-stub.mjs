@@ -9,6 +9,7 @@
 //   GET  /v1/search          isrc: track lookup and label: album lookup
 //   GET  /v1/albums[/{id}]   album lookups (single and ?ids=)
 //   GET  /v1/tracks          track lookups by ?ids=
+//   GET  /v1/artists/{id}/albums  Get Artist's Albums, paged
 //   POST /v1/me/playlists    create a playlist
 //   POST /v1/playlists/{id}/items  add items to a playlist
 //   GET  /v1/playlists/{id}/items  read a playlist's items
@@ -365,6 +366,9 @@ function apiOperation(method, pathname) {
     return "albums";
   }
   if (pathname === "/v1/tracks" && method === "GET") return "tracks";
+  if (/^\/v1\/artists\/[^/]+\/albums$/.test(pathname) && method === "GET") {
+    return "artist_albums";
+  }
   if (matchPlaylistCreate(method, pathname)) return "playlist_create";
   if (matchPlaylistItems(method, pathname)) {
     return method === "POST" ? "playlist_add" : "playlist_items";
@@ -570,6 +574,42 @@ export function createStub({
     return json(200, albumJson(album));
   }
 
+  function handleArtistAlbums({ pathname, searchParams }) {
+    const match = /^\/v1\/artists\/([^/]+)\/albums$/.exec(pathname);
+    if (!match) return apiError(404, "Artist not found");
+    const artistId = match[1];
+    const rawLimit = searchParams.get("limit");
+    const rawOffset = searchParams.get("offset");
+    const limit = rawLimit === null ? 20 : Number(rawLimit);
+    const offset = rawOffset === null ? 0 : Number(rawOffset);
+    if (!Number.isInteger(limit) || limit < 1 || limit > 50) {
+      return apiError(400, "limit must be between 1 and 50");
+    }
+    if (!Number.isInteger(offset) || offset < 0) {
+      return apiError(400, "offset must be a non-negative integer");
+    }
+    const albums = [];
+    for (const label of data.labels) {
+      for (const album of label.albums) {
+        const credited = album.tracks.some((track) =>
+          trackJson(track, album).artists.some((artist) => artist.id === artistId),
+        );
+        if (credited) {
+          albums.push({
+            ...simplifiedAlbum(album),
+            artists: [{ id: artistId, name: "Fixture Artist" }],
+          });
+        }
+      }
+    }
+    return json(200, {
+      items: paginate(albums, offset, limit),
+      limit,
+      offset,
+      total: albums.length,
+    });
+  }
+
   function handleTracks({ searchParams }) {
     const parsed = parseIds(searchParams, TRACK_IDS_MAX);
     if (parsed.error) return parsed.error;
@@ -675,6 +715,10 @@ export function createStub({
 
     if (pathname === "/v1/tracks" && method === "GET") {
       return handleTracks({ searchParams });
+    }
+
+    if (/^\/v1\/artists\/[^/]+\/albums$/.test(pathname) && method === "GET") {
+      return handleArtistAlbums({ pathname, searchParams });
     }
 
     const playlist = handlePlaylist({ method, pathname, headers, body });

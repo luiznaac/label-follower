@@ -711,4 +711,8 @@ private fun album(id: String, tracks: Set<Track>) = Album(
     releaseDate = ReleaseDate.parse("2026-12-01"),
     albumType = "album",
     tracks = tracks,
+    reportedLabel = "Label 1",
+    ownerKeys = emptySet(),
+    artistIds = emptySet(),
+    artistNames = emptyList(),
 )

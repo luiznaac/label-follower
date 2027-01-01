@@ -53,7 +53,7 @@ One followed label's consolidation result — succeeded, nothing new, or failed 
 _Avoid_: result row, status report
 
 **Candidate**:
-An album whose ℗ owner matched a label signature but whose label string did not prove the signature, pending confirmation.
+An album surfaced by a label's discovery sources — an ℗ owner match, the accepted artist roster or a label search — whose label string did not prove the label signature, pending confirmation.
 _Avoid_: match, suggestion
 
 **Followed label**:

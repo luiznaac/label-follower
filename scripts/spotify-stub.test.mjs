@@ -105,6 +105,33 @@ test("search by label returns that label's albums", () => {
   assert.equal(response.json.albums.items.length, 2);
 });
 
+test("artist albums page through the credited fixture albums", () => {
+  const stub = createStub();
+  const response = call(
+    stub,
+    "GET",
+    "/v1/artists/artist-fixture/albums?include_groups=album%2Csingle%2Ccompilation&limit=50&offset=0",
+    { headers: BEARER },
+  );
+  assert.equal(response.status, 200);
+  assert.equal(response.json.total, 4);
+  assert.equal(response.json.items.length, 4);
+  assert.equal(response.json.items[0].artists[0].id, "artist-fixture");
+
+  const paged = call(stub, "GET", "/v1/artists/artist-fixture/albums?limit=50&offset=2", {
+    headers: BEARER,
+  });
+  assert.equal(paged.json.items.length, 2);
+});
+
+test("artist albums reject a limit above 50", () => {
+  const stub = createStub();
+  const response = call(stub, "GET", "/v1/artists/artist-fixture/albums?limit=51", {
+    headers: BEARER,
+  });
+  assert.equal(response.status, 400);
+});
+
 test("albums by id include tracks and copyrights, tracks by id include the isrc", () => {
   const stub = createStub();
   const albums = call(stub, "GET", "/v1/albums?ids=album-mon-1,album-mon-2", { headers: BEARER });

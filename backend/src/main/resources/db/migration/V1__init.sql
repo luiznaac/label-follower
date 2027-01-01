@@ -16,6 +16,10 @@ CREATE TABLE IF NOT EXISTS label_artist (id INT AUTO_INCREMENT PRIMARY KEY, labe
 ALTER TABLE label_artist ADD CONSTRAINT label_artist_label_id_spotify_artist_id_unique UNIQUE (label_id, spotify_artist_id);
 CREATE TABLE IF NOT EXISTS label_copyright (id INT AUTO_INCREMENT PRIMARY KEY, label_id INT NOT NULL, copyright_text VARCHAR(255) NOT NULL, created_at DATETIME(6) NOT NULL, CONSTRAINT fk_label_copyright_label_id__id FOREIGN KEY (label_id) REFERENCES label(id) ON DELETE RESTRICT ON UPDATE RESTRICT);
 ALTER TABLE label_copyright ADD CONSTRAINT label_copyright_label_id_copyright_text_unique UNIQUE (label_id, copyright_text);
+CREATE TABLE IF NOT EXISTS label_candidate (id INT AUTO_INCREMENT PRIMARY KEY, label_id INT NOT NULL, spotify_album_id VARCHAR(64) NOT NULL, spotify_track_id VARCHAR(64) NULL, album_name VARCHAR(255) NOT NULL, track_name VARCHAR(255) NULL, artists VARCHAR(512) NOT NULL, release_date VARCHAR(10) NOT NULL, reported_label VARCHAR(255) NOT NULL, trigger_source VARCHAR(16) NOT NULL, status VARCHAR(16) NOT NULL, created_at DATETIME(6) NOT NULL, updated_at DATETIME(6) NOT NULL, CONSTRAINT fk_label_candidate_label_id__id FOREIGN KEY (label_id) REFERENCES label(id) ON DELETE RESTRICT ON UPDATE RESTRICT);
+ALTER TABLE label_candidate ADD CONSTRAINT label_candidate_label_id_spotify_album_id_unique UNIQUE (label_id, spotify_album_id);
+CREATE TABLE IF NOT EXISTS label_candidate_owner (id INT AUTO_INCREMENT PRIMARY KEY, candidate_id INT NOT NULL, owner_key VARCHAR(255) NOT NULL, created_at DATETIME(6) NOT NULL, CONSTRAINT fk_label_candidate_owner_candidate_id__id FOREIGN KEY (candidate_id) REFERENCES label_candidate(id) ON DELETE RESTRICT ON UPDATE RESTRICT);
+ALTER TABLE label_candidate_owner ADD CONSTRAINT label_candidate_owner_candidate_id_owner_key_unique UNIQUE (candidate_id, owner_key);
 CREATE TABLE IF NOT EXISTS track (id INT AUTO_INCREMENT PRIMARY KEY, spotify_id VARCHAR(64) NOT NULL, isrc VARCHAR(32) NOT NULL, `name` VARCHAR(255) NOT NULL, created_at DATETIME(6) NOT NULL);
 ALTER TABLE track ADD CONSTRAINT track_spotify_id_unique UNIQUE (spotify_id);
 ALTER TABLE track ADD CONSTRAINT track_isrc_unique UNIQUE (isrc);
