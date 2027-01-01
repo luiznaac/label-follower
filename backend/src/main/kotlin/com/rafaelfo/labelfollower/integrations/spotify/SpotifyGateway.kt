@@ -3,6 +3,7 @@ package com.rafaelfo.labelfollower.integrations.spotify
 import com.rafaelfo.labelfollower.models.Label
 import com.rafaelfo.labelfollower.models.Track
 import com.rafaelfo.labelfollower.usecases.ExternalInfoGateway
+import com.rafaelfo.labelfollower.usecases.error.ResourceNotFoundException
 import org.springframework.stereotype.Component
 import java.time.Instant
 import java.time.LocalDate
@@ -19,14 +20,12 @@ class SpotifyGateway(
 ) : ExternalInfoGateway {
 
     override fun getLabel(isrc: String): Label {
-        return spotifyTrackGateway.findTrackBy(isrc).run {
-            spotifyAlbumGateway.findAlbumBy(this).toLabel()
-        }
+        val track = spotifyTrackGateway.findTrackBy(isrc)
+            ?: throw ResourceNotFoundException()
+        return spotifyAlbumGateway.findAlbumBy(track).toLabel()
     }
 
-    override fun findTrackBy(isrc: String): Track {
-        return spotifyTrackGateway.findTrackBy(isrc).toTrack()
-    }
+    override fun findTrackBy(isrc: String): Track? = spotifyTrackGateway.findTrackBy(isrc)?.toTrack()
 
     override fun getTracksFrom(label: Label): Set<Track> {
         return spotifyLabelGateway.findAlbumsBy(label)

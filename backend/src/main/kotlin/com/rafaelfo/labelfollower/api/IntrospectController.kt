@@ -1,5 +1,6 @@
 package com.rafaelfo.labelfollower.api
 
+import com.rafaelfo.labelfollower.models.Isrc
 import com.rafaelfo.labelfollower.usecases.LabelIntrospector
 import com.rafaelfo.labelfollower.usecases.TrackFinder
 import org.springframework.web.bind.annotation.GetMapping
@@ -18,12 +19,12 @@ class IntrospectController(
     @GetMapping("/fromTrack/{isrc}")
     fun execute(@PathVariable isrc: String) =
         labelIntrospector.introspectFrom(
-            trackFinder.findBy(isrc)
+            trackFinder.findBy(Isrc.parse(isrc).value)
         )
 
     @PostMapping("/newTracks/{isrc}")
     fun findNewTracks(@PathVariable isrc: String) =
         labelIntrospector.discoverNewTracksFrom(
-            trackFinder.findBy(isrc)
+            trackFinder.findBy(Isrc.parse(isrc).value)
         )
 }

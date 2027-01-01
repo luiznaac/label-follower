@@ -11,6 +11,7 @@ import com.rafaelfo.labelfollower.usecases.error.UpstreamInvalidPayloadException
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldNotContain
+import org.springframework.context.annotation.Profile
 import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
 import org.springframework.http.ProblemDetail
@@ -158,6 +159,7 @@ private fun harness(): AdviceHarness {
     return AdviceHarness(mockMvc, mapper)
 }
 
+@Profile("standalone-mockmvc")
 @RestController
 private class AdviceTestController {
 

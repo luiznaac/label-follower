@@ -7,6 +7,8 @@
     "be:run": "cd backend && ./gradlew bootRun",
     "be:check": "cd backend && ./gradlew detekt test",
     "be:unit": "cd backend && ./gradlew unitTest --no-daemon",
+    "be:integration": "cd backend && ./gradlew integrationTest --no-daemon",
+    "be:test": "cd backend && ./gradlew test --no-daemon",
     "be:build": "cd backend && ./gradlew bootJar",
     "db:migrate": "cd backend && ./gradlew migrate",
     "db:generate": "cd backend && ./gradlew generateMigrationScript",

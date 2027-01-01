@@ -22,7 +22,7 @@ Single Gradle module, `backend/src/main/kotlin/com/rafaelfo/labelfollower/`:
   - `integrations/database/` implements `OurInfoGateway` against MySQL via Exposed (`OurInfoGatewayImpl`, plus its `*Table`/`*Entity` classes — see `config/DatabaseConfig.kt` for the connection and the "Database migrations" section for how the schema itself is managed) and `HealthChecker` for the `mysql-connection` component (`MySqlConnectionHealthCheck`).
   - `integrations/spotify/` implements `ExternalInfoGateway`/`UserInfoGateway` against the real Spotify API (`SpotifyAlbumGateway`, `SpotifyTrackGateway`, `SpotifyLabelGateway`, `SpotifyUserPlaylistGateway`, `SpotifyHttpClient` — the adapter-local retry/status policy, `SpotifyAuth`, plus `models/`/`responses/` for the Spotify JSON shapes).
   - `integrations/httputils/` — the single-attempt OkHttp transport (`RafaHttp`), the shared Jackson mapper/response helpers (`ResponseHelpers`) and the shared client configuration (`OkHttpConfig`).
-- **`models/`** — plain domain data classes, `Label` and `Track`.
+- **`models/`** — plain domain data classes, `Label` and `Track`, plus the `Isrc` value type that normalizes and validates ISRC input.
 - **`application/`** — `Boot.kt`, the Spring Boot entry point.
 - **`config/`, `profiles/`** — Spring `@Configuration`/`@Profile` setup (`Development.kt`).
 
@@ -75,13 +75,16 @@ Search for an existing spec and an existing fixture **before creating a new one*
 Two lanes:
 
 ```bash
-./gradlew unitTest --no-daemon   # Docker-free lane — the pre-commit hook runs this
-./gradlew test --no-daemon       # every spec, Docker-backed ones included (the CI lane)
+./gradlew unitTest --no-daemon        # Docker-free lane — the pre-commit hook runs this
+./gradlew integrationTest --no-daemon # Docker-backed integration lane
+./gradlew test --no-daemon            # every spec, Docker-backed ones included (the CI lane)
 ```
 
-`unitTest` is a `Test` task over the same source set with the `integration` tag excluded. That tag is the convention for any spec that needs a Docker daemon: `MigrationSchemaTest` carries it today as Kotest's `@Tags("integration")`. Kotest filters on its own annotation and ignores both the JUnit `@Tag` and the JUnit platform `excludeTags` filter, so the exclusion rides on Kotest's tag expression (`kotest.tags=!integration`), not on a second marker. `test` still runs everything and depends on `dockerPreflight`, which probes `docker info` (30s limit) and fails in seconds — CLI missing, non-zero exit (a permission-denied socket included) or no return within 30s — with a message naming the Docker-free lane, instead of leaving an opaque `DockerClientProviderStrategy` error in the HTML report.
+`unitTest` is a `Test` task over the same source set with the `integration` tag excluded. That tag is the convention for any spec that needs a Docker daemon: `MigrationSchemaTest`, `HarnessContractTest` and `OurInfoGatewayIntegrationTest` carry it as Kotest's `@Tags("integration")`. Kotest filters on its own annotation and ignores both the JUnit `@Tag` and the JUnit platform `excludeTags` filter, so the exclusion rides on Kotest's tag expression (`kotest.tags=!integration`), not on a second marker. `integrationTest` runs only the integration-tagged specs (via `kotest.tags=integration`) after `dockerPreflight` (which probes `docker info` with a 30s limit and fails in seconds — CLI missing, non-zero exit (a permission-denied socket included) or no return within 30s — with a message naming the Docker-free lane, instead of leaving an opaque `DockerClientProviderStrategy` error in the HTML report). `test` is the full Docker-backed lane: it runs `integrationTest` and then the same Docker-free unit specs, so CI keeps `./gradlew detekt test`.
 
-`test` also pins Testcontainers' `api.version` system property to the daemon's advertised Docker API version (`docker version --format '{{.Server.APIVersion}}'`). Testcontainers' shaded docker-java otherwise speaks an old Docker API version, which Docker 29+ rejects outright — that probe keeps the suite portable instead of hardcoding a version that goes stale.
+The integration lane follows the portfolio-2 harness (`src/test/kotlin/.../integration/`): `KotestConfig` registers `SpringExtension` and `MySqlContainerExtension`, which starts one `MySQLContainer` per test JVM, migrates it to head once, publishes its coordinates as `mysql.*` system properties (plus an OS-probed free `server.port`) before any Spring context resolves them, truncates tables between `@IntegrationTest` specs, and stops the container after the project. `@IntegrationTest` is the Spring test annotation (`@SpringBootTest` on a defined port, `test` profile, isolated per test); `getBean<T>()` resolves beans from that context. `HarnessContractTest` pins the published coordinates, free port and booted Spring context; `OurInfoGatewayIntegrationTest` is the sample persistence spec over real MySQL. Only the `integrationTest` JVM sets `kotest.framework.config.fqn` to `KotestConfig` (Kotest 6 no longer scans for it), so the harness never intercepts the unit specs in `unitTest` or in `test`'s unit half.
+
+The integration lane also pins Testcontainers' `api.version` system property to the daemon's advertised Docker API version (`docker version --format '{{.Server.APIVersion}}'`). Testcontainers' shaded docker-java otherwise speaks an old Docker API version, which Docker 29+ rejects outright — that probe keeps the suite portable instead of hardcoding a version that goes stale.
 
 Existing tests to use as a style reference: `SpotifyAuthTest.kt`, `LabelIntrospectorTest.kt`, `TrackFinderTest.kt`; the telemetry contract suites live under `config/telemetry/`, `integrations/httputils/` and `usecases/health/`, with `api/HealthControllerTest.kt` covering the HTTP surface.
 
@@ -98,7 +101,7 @@ Changing a table:
 2. Point `MYSQL_HOST`/`MYSQL_USER`/`MYSQL_PASSWORD` at a database already migrated to head, then `./gradlew generateMigrationScript -Pname=V2__add_something` (or `npm run db:generate -- -Pname=V2__add_something` from the repo root). Review the generated `.sql` before committing — the diff is mechanical and won't know a rename is a rename rather than a drop-and-add.
 3. `./gradlew migrate` (or `npm run db:migrate`) to apply it locally.
 
-`config/migration/MigrationSchemaTest.kt` is the guard: it migrates a throwaway Testcontainers MySQL to head and asserts `MigrationUtils.statementsRequiredForDatabaseMigration(*allTables)` is empty. If a `Table` changes without a matching migration (or vice versa), this test fails. It's the only test in the repo that needs a Docker daemon, so it carries the `integration` tag (see "Testing") and only the `test` lane runs it — `unitTest` needs no Docker.
+`config/migration/MigrationSchemaTest.kt` is the guard: it runs against the integration harness's shared Testcontainers MySQL, already migrated to head by `MySqlContainerExtension`, and asserts `MigrationUtils.statementsRequiredForDatabaseMigration(*allTables)` is empty. If a `Table` changes without a matching migration (or vice versa), this test fails. It carries the `integration` tag (see "Testing"), so the Docker-backed lanes run it and `unitTest` needs no Docker.
 
 ## Configuration
 
@@ -124,9 +127,10 @@ The four host ports the project owns (api `8120`, web `8121`, mysql `8122`, fron
 
 ```bash
 ./gradlew build
-./gradlew unitTest --no-daemon   # Docker-free lane
-./gradlew test --no-daemon       # full suite, needs Docker
-./gradlew dependencyUpdates      # CSV report in build/dependencyUpdates/report — check before bumping deps by hand
+./gradlew unitTest --no-daemon        # Docker-free lane
+./gradlew integrationTest --no-daemon # integration lane, needs Docker
+./gradlew test --no-daemon            # full suite, needs Docker
+./gradlew dependencyUpdates           # CSV report in build/dependencyUpdates/report — check before bumping deps by hand
 ```
 
 ## Git

@@ -22,6 +22,7 @@ import io.opentelemetry.instrumentation.spring.webmvc.v6_0.SpringWebMvcTelemetry
 import io.opentelemetry.sdk.metrics.data.MetricData
 import io.opentelemetry.sdk.testing.exporter.InMemoryMetricReader
 import org.slf4j.LoggerFactory
+import org.springframework.context.annotation.Profile
 import org.springframework.context.support.StaticApplicationContext
 import org.springframework.http.HttpStatus
 import org.springframework.http.ProblemDetail
@@ -275,6 +276,7 @@ private fun harnessWithAdvice(): Harness {
     return Harness(mockMvc, reader)
 }
 
+@Profile("standalone-mockmvc")
 @RestController
 private class TelemetryTestController {
 

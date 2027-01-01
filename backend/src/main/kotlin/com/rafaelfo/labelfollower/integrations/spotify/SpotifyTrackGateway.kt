@@ -12,7 +12,7 @@ class SpotifyTrackGateway(
     private val spotifyHttpClient: SpotifyHttpClient,
 ) {
 
-    fun findTrackBy(isrc: String): SpotifyTrack {
+    fun findTrackBy(isrc: String): SpotifyTrack? {
         val response = spotifyHttpClient.get(
             url = spotifyConfig.apiUri,
             path = "v1/search",
@@ -23,7 +23,7 @@ class SpotifyTrackGateway(
             ),
         ).parsedBody<SearchResponse>()
 
-        return response.tracks.items.first()
+        return response.tracks.items.firstOrNull()
     }
 
     fun findTracksById(trackIds: Set<String>): Set<SpotifyTrack> {

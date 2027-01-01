@@ -23,6 +23,7 @@ Module → key files → seam index for the `backend/` lane, plus the app entry 
 - **`HealthChecker`** (`usecases/health/HealthChecker.kt`) — the inbound port every health component implements (`getHealthStatus(): HealthCheckResult`); `HealthHandler` collects the whole `Set<HealthChecker>` Spring builds. A new component is one `@Component` in `integrations/`.
 - **`HealthHandler`** (`usecases/health/HealthHandler.kt`) — the `GET /health` orchestration: run every checker, record each result through `HealthTelemetry`, return the list; the controller only maps it to its response DTO.
 - **`HealthTelemetry`** (`usecases/health/HealthTelemetry.kt`) — records the last result per component into the `health.check.status` gauge, increments `health.check.failures` per failed check and logs only the WARN/INFO state transitions. The gauge callback reads the last observation and never performs I/O.
+- **Track lookup** (`TrackFinder.kt`) — `findBy(isrc)` maps the external gateway's nullable lookup to `ResourceNotFoundException`, so an unknown well-formed ISRC is a usecase-level `404 resource_not_found`.
 - **Orchestration order** (`Consolidator.kt`) — `getLabels()` → `discoverNewTracksFrom(...)` per label → `createPlaylistWith(...)` only for non-empty results; don't reverse it or notify before discovery finishes.
 - **Domain errors** (`usecases/error/DomainException.kt`) — transport-agnostic bounded failure classes carrying their stable code; the API advice maps them to HTTP and boundary telemetry reads the code from the request attribute.
 
@@ -33,8 +34,8 @@ Module → key files → seam index for the `backend/` lane, plus the app entry 
 
 ### `models` — domain data
 **Purpose**: plain Kotlin data classes with no framework annotations.
-**Files**: `backend/src/main/kotlin/com/rafaelfo/labelfollower/models/Label.kt`, `models/Track.kt`
-**Seam(s)**: **`Label.matches(...)`** (`models/Label.kt`) is the label-identity rule — name equality plus copyright overlap (case-insensitive) — shared by the Spotify adapter and persistence; changing it affects both sides. `LayeringTest` keeps `models/` free of Spring, Exposed, OkHttp and Jackson.
+**Files**: `backend/src/main/kotlin/com/rafaelfo/labelfollower/models/Label.kt`, `models/Track.kt`, `models/Isrc.kt`
+**Seam(s)**: **`Label.matches(...)`** (`models/Label.kt`) is the label-identity rule — name equality plus copyright overlap (case-insensitive) — shared by the Spotify adapter and persistence; changing it affects both sides. **`Isrc.parse(...)`** (`models/Isrc.kt`) normalizes (trim, optional leading `ISRC` label, spaces/hyphens, uppercase) and validates the compact 12-character structure, rejecting malformed input with `InvalidArgumentException`; controllers parse through it at the API boundary. `LayeringTest` keeps `models/` free of Spring, Exposed, OkHttp and Jackson.
 
 ### `integrations/database` — Exposed adapter
 **Purpose**: implements `OurInfoGateway` against MySQL via Exposed.
@@ -48,7 +49,7 @@ Module → key files → seam index for the `backend/` lane, plus the app entry 
 **Purpose**: implements `ExternalInfoGateway` and `UserInfoGateway` against the real Spotify API.
 **Files**: `backend/src/main/kotlin/com/rafaelfo/labelfollower/integrations/spotify/{SpotifyGateway,SpotifyAlbumGateway,SpotifyTrackGateway,SpotifyLabelGateway,SpotifyUserPlaylistGateway,SpotifyHttpClient,Sleeper,JitterSource,SpotifyAuth,SpotifyUserAuth,SpotifyConfig}.kt`; `integrations/spotify/models/*`, `integrations/spotify/responses/*`
 **Seam(s)**:
-- **`SpotifyGateway` → `ExternalInfoGateway`** (`SpotifyGateway.kt`) — composes the album/track/label gateways; Spotify JSON models stay inside this package.
+- **`SpotifyGateway` → `ExternalInfoGateway`** (`SpotifyGateway.kt`) — composes the album/track/label gateways; an empty Spotify search returns `null` from `findTrackBy` so the usecase owns the not-found outcome, and Spotify JSON models stay inside this package.
 - **`SpotifyHttpClient` → `RafaHttp`** (`SpotifyHttpClient.kt`, `Sleeper.kt`, `JitterSource.kt`) — the adapter-local retry/status policy: safe GETs retry up to three total attempts with exponential full jitter on 5xx/transport errors; 429 honours a ≤5s `Retry-After` inside the same budget while `QUOTA_EXCEEDED` fails fast; writes are never retried; added wait is capped at 10s per call and all statuses map to the bounded domain error classes (`permission_denied`, `unauthenticated`, `upstream_error`; parse failures become `upstream_invalid_payload` in `ResponseHelpers`). Every Spotify gateway and auth flow calls this client, never `RafaHttp` directly.
 - **`SpotifyUserPlaylistGateway` → `UserInfoGateway`** (`SpotifyUserPlaylistGateway.kt`) — creates the playlist in chunks and names it from the label; chunk size and name format are adapter-local.
 - **`SpotifyAuth` / `SpotifyUserAuth`** — client-credentials vs user-token exchange and refresh; both mark token-endpoint calls `tokenRequest = true` so credential rejection maps to `unauthenticated`; change both together when the auth flow moves.
@@ -76,10 +77,13 @@ Module → key files → seam index for the `backend/` lane, plus the app entry 
 
 ### Build, tests and deploy
 **Purpose**: the Gradle/detekt baseline, the layering guard, and the packaging story.
-**Files**: `backend/build.gradle.kts`, `backend/settings.gradle.kts`, `backend/config/detekt/{config,format}.yml`; `backend/src/test/kotlin/com/rafaelfo/labelfollower/architecture/LayeringTest.kt`, `config/migration/MigrationSchemaTest.kt`, `usecases/{LabelIntrospectorTest,TrackFinderTest}.kt`, `usecases/health/HealthTelemetryTest.kt`, `api/HealthControllerTest.kt`, `integrations/spotify/*Test.kt`, `models/LabelTest.kt`, `integrations/httputils/RafaHttpTest.kt`; `deploy/{entrypoint.sh,nginx.conf.template,supervisord.conf}`, `docker-compose.yml`, `Dockerfile`
+**Files**: `backend/build.gradle.kts`, `backend/settings.gradle.kts`, `backend/config/detekt/{config,format}.yml`; `backend/src/test/kotlin/com/rafaelfo/labelfollower/architecture/LayeringTest.kt`, `config/migration/MigrationSchemaTest.kt`, `integration/{KotestConfig,MySqlContainerExtension,IntegrationTest,IntegrationTestSupport,HarnessContractTest}.kt`, `integrations/database/OurInfoGatewayIntegrationTest.kt`, `usecases/{LabelIntrospectorTest,TrackFinderTest}.kt`, `usecases/health/HealthTelemetryTest.kt`, `api/HealthControllerTest.kt`, `integrations/spotify/*Test.kt`, `models/LabelTest.kt`, `integrations/httputils/RafaHttpTest.kt`; `backend/src/test/resources/{application-test.properties,mysql-test-conf/my.cnf}`; `deploy/{entrypoint.sh,nginx.conf.template,supervisord.conf}`, `docker-compose.yml`, `Dockerfile`
 **Seam(s)**:
+- **Test lanes** (`build.gradle.kts`) — `unitTest` excludes `integration`-tagged specs and never loads the harness; `integrationTest` runs only those specs after `dockerPreflight` with the Docker API version probe; `test` is the full lane, depending on `integrationTest` and then running the same unit-spec half without loading the harness into that JVM.
+- **Integration harness** (`integration/MySqlContainerExtension.kt`, `KotestConfig.kt`, `IntegrationTest.kt`) — one shared Testcontainers MySQL per test JVM, migrated once, publishing `mysql.*` coordinates and an OS-probed `server.port` as system properties; `@IntegrationTest` boots the real Spring context on that free port and `getBean<T>()` resolves beans. `HarnessContractTest` pins the contract.
+- **Persistence integration spec** (`integrations/database/OurInfoGatewayIntegrationTest.kt`) — runs `OurInfoGateway` round-trip and idempotency over the shared MySQL.
 - **Layering guard** (`architecture/LayeringTest.kt`) — Konsist fails the build if `usecases/` imports `integrations/` or Spotify types, or `models/` imports framework/vendor packages; this is the compensation for not having one Gradle module per layer.
-- **Schema guard** (`config/migration/MigrationSchemaTest.kt`) — asserts Exposed's `allTables` needs no extra migration against the migrated test database.
+- **Schema guard** (`config/migration/MigrationSchemaTest.kt`) — asserts Exposed's `allTables` needs no extra migration against the harness's already-migrated database.
 - **Deploy entry** (`deploy/entrypoint.sh`) — migrate, then start the app; `nginx.conf.template` serves the built SPA and proxies `/api`. The image `HEALTHCHECK` probes nginx and `GET /health/internal` on the API port, so either process failing marks the container unhealthy.
 
 ## Entry points
@@ -89,3 +93,4 @@ Module → key files → seam index for the `backend/` lane, plus the app entry 
 - `backend/src/main/kotlin/com/rafaelfo/labelfollower/config/migration/MigrationScripts.kt` — standalone `main()`; the Exposed migration-script generator (`-Pname=…`).
 - `backend/src/main/kotlin/com/rafaelfo/labelfollower/integrations/database/AllTables.kt` — `allTables`, consumed by both the generator and `MigrationSchemaTest`.
 - `backend/src/main/resources/db/migration/V1__init.sql` — the applied schema; must match `AllTables`.
+- `backend/src/test/kotlin/com/rafaelfo/labelfollower/integration/KotestConfig.kt` — Kotest project config registering the Spring extension and shared MySQL container extension for the integration lane.
