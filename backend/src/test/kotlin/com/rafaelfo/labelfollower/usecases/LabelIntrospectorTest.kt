@@ -23,6 +23,7 @@ class LabelIntrospectorTest : StringSpec({
 
     val externalInfoGateway = mockk<ExternalInfoGateway>()
     val ourInfoGateway = mockk<OurInfoGateway>()
+    val playlistRunGateway = mockk<PlaylistRunGateway>()
     val trackRecorder = mockk<TrackRecorder>()
     val clock = Clock.fixed(Instant.parse("2027-01-01T12:00:00Z"), ZoneOffset.UTC)
     val labelDiscoverer = LabelDiscoverer(
@@ -33,6 +34,7 @@ class LabelIntrospectorTest : StringSpec({
     )
     val introspector = LabelIntrospector(
         ourInfoGateway = ourInfoGateway,
+        playlistRunGateway = playlistRunGateway,
         labelDiscoverer = labelDiscoverer,
         trackRecorder = trackRecorder,
     )
@@ -45,7 +47,7 @@ class LabelIntrospectorTest : StringSpec({
     val track2 = Track(name = "Track 2", isrc = "CCDD456", spotifyId = "2")
 
     afterEach {
-        clearMocks(externalInfoGateway, ourInfoGateway, trackRecorder)
+        clearMocks(externalInfoGateway, ourInfoGateway, playlistRunGateway, trackRecorder)
     }
 
     "introspects from the carried label evidence in the configured rolling window" {
@@ -97,7 +99,7 @@ class LabelIntrospectorTest : StringSpec({
 
         every { externalInfoGateway.searchAlbums(label, interval) } returns setOf(album1, album2)
         every { externalInfoGateway.getAlbumsByArtists(label.artistIds, interval) } returns emptySet()
-        every { ourInfoGateway.knownTrackIsrcs(label.canonicalName) } returns setOf(
+        every { playlistRunGateway.deliveredIsrcs(label) } returns setOf(
             alreadyFoundTrack1.isrc,
             alreadyFoundTrack2.isrc,
         )
@@ -108,7 +110,7 @@ class LabelIntrospectorTest : StringSpec({
         verify(exactly = 1) {
             externalInfoGateway.searchAlbums(label, interval)
             externalInfoGateway.getAlbumsByArtists(label.artistIds, interval)
-            ourInfoGateway.knownTrackIsrcs(label.canonicalName)
+            playlistRunGateway.deliveredIsrcs(label)
             trackRecorder.record(label, setOf(album1, album2))
         }
     }
@@ -121,7 +123,7 @@ class LabelIntrospectorTest : StringSpec({
 
         every { externalInfoGateway.searchAlbums(label, interval) } returns setOf(knownAlbum, discoveredAlbum)
         every { externalInfoGateway.getAlbumsByArtists(label.artistIds, interval) } returns emptySet()
-        every { ourInfoGateway.knownTrackIsrcs(label.canonicalName) } returns setOf(knownTrack.isrc)
+        every { playlistRunGateway.deliveredIsrcs(label) } returns setOf(knownTrack.isrc)
         every { trackRecorder.record(any(), any()) } just Runs
 
         introspector.discoverNewTracksFrom(label) shouldBe setOf(newTrack)
@@ -139,7 +141,7 @@ class LabelIntrospectorTest : StringSpec({
 
         every { externalInfoGateway.searchAlbums(label, interval) } returns setOf(knownAlbum, discoveredAlbum)
         every { externalInfoGateway.getAlbumsByArtists(label.artistIds, interval) } returns emptySet()
-        every { ourInfoGateway.knownTrackIsrcs(label.canonicalName) } returns setOf(knownTrack.isrc)
+        every { playlistRunGateway.deliveredIsrcs(label) } returns setOf(knownTrack.isrc)
 
         introspector.discoverNewReleasesFrom(label) shouldBe NewReleases(
             albums = setOf(discoveredAlbum),
@@ -149,7 +151,7 @@ class LabelIntrospectorTest : StringSpec({
         verify(exactly = 1) {
             externalInfoGateway.searchAlbums(label, interval)
             externalInfoGateway.getAlbumsByArtists(label.artistIds, interval)
-            ourInfoGateway.knownTrackIsrcs(label.canonicalName)
+            playlistRunGateway.deliveredIsrcs(label)
         }
         verify(exactly = 0) {
             trackRecorder.record(any(), any())
@@ -161,12 +163,38 @@ class LabelIntrospectorTest : StringSpec({
             album(id = "album-1", tracks = setOf(track1, track2)),
         )
         every { externalInfoGateway.getAlbumsByArtists(label.artistIds, interval) } returns emptySet()
-        every { ourInfoGateway.knownTrackIsrcs(label.canonicalName) } returns setOf(track1.isrc, track2.isrc)
+        every { playlistRunGateway.deliveredIsrcs(label) } returns setOf(track1.isrc, track2.isrc)
 
         introspector.discoverNewTracksFrom(label) shouldBe emptySet()
 
         verify(exactly = 0) {
             trackRecorder.record(any(), any())
+        }
+    }
+
+    "treats a recorded track that was never delivered to a playlist as a new track" {
+        val recordedOrphan = Track(name = "Track 1", isrc = "AABB123", spotifyId = "1")
+        val delivered = Track(name = "Track 2", isrc = "CCDD456", spotifyId = "2")
+        every { externalInfoGateway.searchAlbums(label, interval) } returns setOf(
+            album(id = "album-1", tracks = setOf(recordedOrphan, delivered)),
+        )
+        every { externalInfoGateway.getAlbumsByArtists(label.artistIds, interval) } returns emptySet()
+        every { ourInfoGateway.knownTrackIsrcs(label.canonicalName) } returns setOf(
+            recordedOrphan.isrc,
+            delivered.isrc,
+        )
+        every { playlistRunGateway.deliveredIsrcs(label) } returns setOf(delivered.isrc)
+
+        introspector.discoverNewReleasesFrom(label) shouldBe NewReleases(
+            albums = setOf(album(id = "album-1", tracks = setOf(recordedOrphan, delivered))),
+            tracks = setOf(recordedOrphan),
+        )
+
+        verify(exactly = 1) {
+            playlistRunGateway.deliveredIsrcs(label)
+        }
+        verify(exactly = 0) {
+            ourInfoGateway.knownTrackIsrcs(any())
         }
     }
 
@@ -176,7 +204,7 @@ class LabelIntrospectorTest : StringSpec({
         every { ourInfoGateway.getLabelBy(label.canonicalName) } returns null
         every { externalInfoGateway.searchAlbums(label, interval) } returns setOf(recentAlbum)
         every { externalInfoGateway.getAlbumsByArtists(label.artistIds, interval) } returns emptySet()
-        every { ourInfoGateway.knownTrackIsrcs(label.canonicalName) } returns setOf(track1.isrc)
+        every { playlistRunGateway.deliveredIsrcs(label) } returns setOf(track1.isrc)
         every { trackRecorder.record(any(), any()) } just Runs
 
         introspector.discoverNewTracksFrom(lookup) shouldBe setOf(track2)
@@ -200,6 +228,7 @@ class LabelIntrospectorTest : StringSpec({
         )
         val clockedIntrospector = LabelIntrospector(
             ourInfoGateway = ourInfoGateway,
+            playlistRunGateway = playlistRunGateway,
             labelDiscoverer = clockedDiscoverer,
             trackRecorder = trackRecorder,
         )
@@ -209,7 +238,7 @@ class LabelIntrospectorTest : StringSpec({
         )
         val lookup = TrackLookup(track = track1, label = label)
         every { ourInfoGateway.getLabelBy(label.canonicalName) } returns null
-        every { ourInfoGateway.knownTrackIsrcs(label.canonicalName) } returns emptySet()
+        every { playlistRunGateway.deliveredIsrcs(label) } returns emptySet()
         every { trackRecorder.record(any(), any()) } just Runs
         every { externalInfoGateway.searchAlbums(label, interval) } returns setOf(
             album(id = "album-1", tracks = setOf(track1)),

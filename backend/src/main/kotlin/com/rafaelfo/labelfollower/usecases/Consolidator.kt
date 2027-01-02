@@ -79,7 +79,7 @@ class Consolidator(
             context.trackCount = existingTracks.size
             val discovery = labelIntrospector.discoverNewReleasesFrom(label)
             val runTracks = if (openRun != null) {
-                resumeOpenRun(context, openRun, discovery, existingTracks)
+                resumeOpenRun(context, openRun, discovery)
             } else {
                 startFreshRun(context, discovery.tracks)
             }
@@ -100,46 +100,104 @@ class Consolidator(
         return outcome
     }
 
-    private fun startFreshRun(context: LabelRunContext, tracks: Set<Track>): List<PlaylistRunTrack>? {
-        if (tracks.isEmpty()) {
-            return null
+    private fun startFreshRun(context: LabelRunContext, tracks: Set<Track>): List<PlaylistRunTrack>? =
+        if (tracks.isEmpty()) null else deliverWithLabelPlaylist(context, tracks, retryOn404 = true)
+
+    private fun deliverWithLabelPlaylist(
+        context: LabelRunContext,
+        tracks: Set<Track>,
+        retryOn404: Boolean,
+    ): List<PlaylistRunTrack>? {
+        val storedPlaylistId = context.labelPlaylistId
+        val playlistId = storedPlaylistId ?: createPlaylist(context)
+        return try {
+            val run = playlistRunGateway.createRun(context.label, playlistId)
+            context.runId = run.id
+            context.playlistId = run.playlistId
+            if (storedPlaylistId == null) {
+                storeLabelPlaylist(context, playlistId)
+            }
+            context.stage = ConsolidateStage.PLAYLIST_ADD
+            playlistRunGateway.appendTracks(run.id, tracks)
+            val runTracks = playlistRunGateway.getRunTracks(run.id)
+            context.trackCount = runTracks.size
+            addMissingTracks(run.id, playlistId, runTracks, emptySet())
+            runTracks
+        } catch (expected: ResourceNotFoundException) {
+            if (!retryOn404) {
+                throw expected
+            }
+            recoverMissingLabelPlaylist(context, tracks)
         }
+    }
+
+    private fun storeLabelPlaylist(context: LabelRunContext, playlistId: String) {
+        ourInfoGateway.setLabelPlaylistId(
+            canonicalKey = context.label.canonicalName,
+            playlistId = playlistId,
+        )
+        context.labelPlaylistId = playlistId
+    }
+
+    private fun recoverMissingLabelPlaylist(
+        context: LabelRunContext,
+        tracks: Set<Track>,
+    ): List<PlaylistRunTrack>? {
+        resetLabelPlaylist(context)
+        return deliverWithLabelPlaylist(context, tracks, retryOn404 = false)
+    }
+
+    private fun resetLabelPlaylist(context: LabelRunContext) {
+        context.runId?.let { playlistRunGateway.markRunFailed(it) }
+        context.runId = null
+        context.playlistId = null
+        ourInfoGateway.clearLabelPlaylistId(context.label.canonicalName)
+        context.labelPlaylistId = null
+    }
+
+    private fun createPlaylist(context: LabelRunContext): String {
         context.stage = ConsolidateStage.PLAYLIST_CREATE
-        val playlistId = userPlaylistGateway.createPlaylist(context.label)
-        val run = playlistRunGateway.createRun(context.label, playlistId)
-        context.runId = run.id
-        context.playlistId = run.playlistId
-        context.stage = ConsolidateStage.PLAYLIST_ADD
-        playlistRunGateway.appendTracks(run.id, tracks)
-        val runTracks = playlistRunGateway.getRunTracks(run.id)
-        context.trackCount = runTracks.size
-        addMissingTracks(run.id, run.playlistId, runTracks, emptySet())
-        return runTracks
+        return userPlaylistGateway.createPlaylist(context.label)
     }
 
     private fun resumeOpenRun(
         context: LabelRunContext,
         openRun: PlaylistRun,
         discovery: NewReleases,
-        existingTracks: List<PlaylistRunTrack>,
     ): List<PlaylistRunTrack>? {
         context.stage = ConsolidateStage.PLAYLIST_READ
+        val playlistId = context.labelPlaylistId ?: openRun.playlistId
         val presentPlaylistIds = try {
-            userPlaylistGateway.readPlaylistTrackIds(openRun.playlistId)
+            userPlaylistGateway.readPlaylistTrackIds(playlistId)
         } catch (expected: ResourceNotFoundException) {
-            playlistRunGateway.markRunFailed(openRun.id)
-            context.runId = null
-            context.playlistId = null
-            return startFreshRun(context, mergeTracks(existingTracks, discovery.tracks))
+            return abandonOpenRun(context, openRun, discovery.tracks)
         }
+        if (context.labelPlaylistId == null) {
+            storeLabelPlaylist(context, playlistId)
+        }
+        context.playlistId = playlistId
         context.stage = ConsolidateStage.PLAYLIST_ADD
         if (discovery.tracks.isNotEmpty()) {
             playlistRunGateway.appendTracks(openRun.id, discovery.tracks)
         }
         val runTracks = playlistRunGateway.getRunTracks(openRun.id)
         context.trackCount = runTracks.size
-        addMissingTracks(openRun.id, openRun.playlistId, runTracks, presentPlaylistIds)
-        return runTracks
+        return try {
+            addMissingTracks(openRun.id, playlistId, runTracks, presentPlaylistIds)
+            runTracks
+        } catch (expected: ResourceNotFoundException) {
+            abandonOpenRun(context, openRun, discovery.tracks)
+        }
+    }
+
+    private fun abandonOpenRun(
+        context: LabelRunContext,
+        openRun: PlaylistRun,
+        newlyDiscovered: Set<Track>,
+    ): List<PlaylistRunTrack>? {
+        context.runId = openRun.id
+        resetLabelPlaylist(context)
+        return startFreshRun(context, newlyDiscovered)
     }
 
     private fun addMissingTracks(
@@ -209,9 +267,6 @@ class Consolidator(
         return ConsolidateOutcomeError(code = code, detail = ErrorDetails.detailFor(code))
     }
 
-    private fun mergeTracks(existingTracks: List<PlaylistRunTrack>, discovered: Set<Track>): Set<Track> =
-        (existingTracks.map { it.track } + discovered).distinctBy { it.isrc }.toSet()
-
     private inner class LabelRunContext(
         val label: Label,
         val resumed: Boolean,
@@ -219,6 +274,7 @@ class Consolidator(
         var runId: Int? = null,
         var playlistId: String? = null,
         var trackCount: Int = 0,
+        var labelPlaylistId: String? = label.playlistId,
     ) {
 
         fun outcome(status: ConsolidateStatus, error: ConsolidateOutcomeError? = null): ConsolidateOutcome =

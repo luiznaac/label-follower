@@ -9,14 +9,12 @@ import com.rafaelfo.labelfollower.usecases.error.PermissionDeniedException
 import com.rafaelfo.labelfollower.usecases.error.ResourceNotFoundException
 import com.rafaelfo.labelfollower.usecases.error.UpstreamInvalidPayloadException
 import org.springframework.stereotype.Component
-import java.time.Clock
 
 @Component
 class SpotifyUserPlaylistGateway(
     private val spotifyConfig: SpotifyConfig,
     private val spotifyUserAuth: SpotifyUserAuth,
     private val spotifyHttpClient: SpotifyHttpClient,
-    private val clock: Clock,
 ) : UserInfoGateway {
 
     override fun createPlaylist(label: Label): String =
@@ -25,7 +23,7 @@ class SpotifyUserPlaylistGateway(
                 url = "${spotifyConfig.apiUri}/v1/me/playlists",
                 headers = authHeaders(userToken),
                 body = mapOf(
-                    "name" to "${clock.instant()}-${label.displayName}",
+                    "name" to label.displayName,
                 ),
             )
         }.parsedBody<SpotifyCreatePlaylistResponse>().id.requiredPayloadField()
@@ -40,6 +38,7 @@ class SpotifyUserPlaylistGateway(
                         body = mapOf(
                             "uris" to chunkedTracks.map { "spotify:track:${it.spotifyId}" },
                         ),
+                        notFoundIsResourceNotFound = true,
                     )
                 }
             }

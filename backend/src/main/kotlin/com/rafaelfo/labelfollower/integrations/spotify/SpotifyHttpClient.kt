@@ -40,7 +40,12 @@ class SpotifyHttpClient(
         body: Map<String, Any?> = emptyMap(),
         headers: Map<String, String>,
         tokenRequest: Boolean = false,
-    ): Response = execute(retryable = false, tokenRequest = tokenRequest) {
+        notFoundIsResourceNotFound: Boolean = false,
+    ): Response = execute(
+        retryable = false,
+        tokenRequest = tokenRequest,
+        notFoundIsResourceNotFound = notFoundIsResourceNotFound,
+    ) {
         rafaHttp.post(url, formBody, body, headers)
     }
 
