@@ -375,6 +375,45 @@ test("a track embeds a simplified album while the album route stays full", () =>
   assert.ok(full.json.copyrights.length > 0);
 });
 
+test("playlist metadata lookup resolves fixture and created playlists with names and counts", () => {
+  const stub = createStub();
+
+  const fixture = call(stub, "GET", "/v1/playlists/4pX2kL9sQe7mN1vT8wYb3C", {
+    headers: BEARER,
+  });
+  assert.equal(fixture.status, 200);
+  assert.equal(fixture.json.id, "4pX2kL9sQe7mN1vT8wYb3C");
+  assert.equal(fixture.json.name, "pick");
+  assert.equal(fixture.json.tracks.total, 132);
+
+  const missing = call(stub, "GET", "/v1/playlists/unknown-playlist", { headers: BEARER });
+  assert.equal(missing.status, 404);
+  assert.equal(missing.json.error.status, 404);
+
+  const created = call(stub, "POST", "/v1/me/playlists", {
+    headers: JSON_HEADERS,
+    body: JSON.stringify({ name: "acceptance" }),
+  });
+  const createdMetadata = call(stub, "GET", `/v1/playlists/${created.json.id}`, {
+    headers: BEARER,
+  });
+  assert.equal(createdMetadata.status, 200);
+  assert.equal(createdMetadata.json.name, "acceptance");
+  assert.equal(createdMetadata.json.tracks.total, 0);
+});
+
+test("the authorization grant requests the playlist read scopes", () => {
+  const stub = createStub();
+  const exchanged = token(stub, {
+    grant_type: "authorization_code",
+    code: "dev-authorization-code",
+    redirect_uri: "http://127.0.0.1:8121/callback",
+  });
+  const scopes = exchanged.json.scope.split(" ");
+  assert.ok(scopes.includes("playlist-read-private"));
+  assert.ok(scopes.includes("playlist-read-collaborative"));
+});
+
 test("the current playlist routes create, add items and read them back", () => {
   const stub = createStub();
   const created = call(stub, "POST", "/v1/me/playlists", {

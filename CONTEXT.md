@@ -79,3 +79,15 @@ _Avoid_: scrape, crawl
 **Soundeo match**:
 The first Soundeo search row matching a track on equal normalized base title and at least one shared normalized artist, identified by its Soundeo track page URL.
 _Avoid_: search hit, result
+
+**Soundeo check**:
+The split of a Spotify playlist's tracks against the Soundeo catalog — matched tracks move to the in-Soundeo destination, confirmed misses to the not-in-Soundeo destination, unresolved tracks stay in the source.
+_Avoid_: Soundeo sync, Soundeo scan
+
+**Source playlist**:
+The Spotify playlist a **Soundeo check** reads its tracks from.
+_Avoid_: input playlist, pick playlist
+
+**Destination playlist**:
+One of the two Spotify playlists a **Soundeo check** moves tracks into — the in-Soundeo destination or the not-in-Soundeo destination.
+_Avoid_: output playlist, target playlist

@@ -20,7 +20,10 @@ class AuthController(
 ) {
 
     @GetMapping("/status")
-    fun status() = AuthStatusResponse(connected = authGateway.isConnected())
+    fun status() = AuthStatusResponse(
+        connected = authGateway.isConnected(),
+        hasPlaylistReadScopes = authGateway.hasPlaylistReadScopes(),
+    )
 
     @PostMapping("/exchange")
     fun exchange(@RequestBody request: ExchangeCodeRequest) {
@@ -34,4 +37,7 @@ class AuthController(
 }
 
 data class ExchangeCodeRequest(val code: String, val redirectUri: String)
-data class AuthStatusResponse(val connected: Boolean)
+data class AuthStatusResponse(
+    val connected: Boolean,
+    val hasPlaylistReadScopes: Boolean,
+)

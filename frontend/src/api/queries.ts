@@ -2,7 +2,12 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { transitionCandidate } from "../lib/candidates.ts";
 import { isValidIsrc, normalizeIsrc } from "../lib/isrc.ts";
 import { api } from "./client.ts";
-import type { CandidateStatus, ConfirmCandidateRequest, LabelCandidate } from "./types.ts";
+import type {
+  CandidateStatus,
+  ConfirmCandidateRequest,
+  LabelCandidate,
+  SaveSoundeoConfigRequest,
+} from "./types.ts";
 
 export const keys = {
   track: (isrc: string) => ["track", isrc] as const,
@@ -10,6 +15,8 @@ export const keys = {
   spotifyStatus: ["auth", "spotify", "status"] as const,
   candidates: (status: CandidateStatus = "pending") => ["label", "candidates", status] as const,
   candidatesAll: ["label", "candidates"] as const,
+  soundeoConfig: ["soundeo", "config"] as const,
+  soundeoPlaylist: (playlistId: string) => ["soundeo", "playlist", playlistId] as const,
 };
 
 export function useTrack(rawIsrc: string) {
@@ -108,6 +115,35 @@ export function useRejectCandidate() {
     onSuccess: (_data, candidateId) => {
       markDecided(qc, candidateId, "rejected");
       return qc.invalidateQueries({ queryKey: keys.candidatesAll });
+    },
+  });
+}
+
+/** GET /soundeo/config — stored playlist ids resolved live against Spotify. */
+export function useSoundeoConfig() {
+  return useQuery({
+    queryKey: keys.soundeoConfig,
+    queryFn: () => api.getSoundeoConfig(),
+  });
+}
+
+/** GET /soundeo/playlist/{id} — live lookup for a parsed modal field id. */
+export function useSoundeoPlaylist(playlistId: string | null) {
+  return useQuery({
+    queryKey: keys.soundeoPlaylist(playlistId ?? ""),
+    queryFn: () => api.lookupSoundeoPlaylist(playlistId ?? ""),
+    enabled: playlistId !== null,
+    retry: false,
+  });
+}
+
+/** PUT /soundeo/config — updates the config cache with the resolved save response. */
+export function useSaveSoundeoConfig() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: SaveSoundeoConfigRequest) => api.saveSoundeoConfig(body),
+    onSuccess: (data) => {
+      qc.setQueryData(keys.soundeoConfig, data);
     },
   });
 }

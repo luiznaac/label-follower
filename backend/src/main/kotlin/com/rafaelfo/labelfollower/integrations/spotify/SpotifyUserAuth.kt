@@ -32,6 +32,9 @@ class SpotifyUserAuth(
 
     override fun isConnected(): Boolean = accountStore.find() != null
 
+    override fun hasPlaylistReadScopes(): Boolean =
+        accountStore.find()?.scopes?.let(SpotifyScopes::hasPlaylistRead) ?: false
+
     fun getSpotifyUserId(): String =
         accountStore.find()?.spotifyUserId ?: noAccountConnected()
 

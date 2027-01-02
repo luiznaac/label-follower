@@ -1,6 +1,7 @@
 package com.rafaelfo.labelfollower.api
 
 import com.rafaelfo.labelfollower.usecases.error.ConflictException
+import com.rafaelfo.labelfollower.usecases.error.InsufficientScopeException
 import com.rafaelfo.labelfollower.usecases.error.InvalidArgumentException
 import com.rafaelfo.labelfollower.usecases.error.PartialFailureException
 import com.rafaelfo.labelfollower.usecases.error.PermissionDeniedException
@@ -21,6 +22,7 @@ class ErrorTaxonomyTest : DescribeSpec({
                 ResourceNotFoundException(),
                 InvalidArgumentException(),
                 UnauthenticatedException(),
+                InsufficientScopeException(),
                 PermissionDeniedException(),
                 ConflictException(),
                 UpstreamErrorException(),
@@ -48,6 +50,12 @@ class ErrorTaxonomyTest : DescribeSpec({
                     detail = "Authentication is required.",
                     code = "unauthenticated",
                 ) to "unauthenticated",
+                ProblemDescriptor(
+                    status = 403,
+                    title = "Insufficient Scope",
+                    detail = "The Spotify connection is missing required scopes.",
+                    code = "insufficient_scope",
+                ) to "insufficient_scope",
                 ProblemDescriptor(
                     status = 403,
                     title = "Permission Denied",

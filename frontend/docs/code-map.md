@@ -10,18 +10,19 @@ Module → key files → seam index for the `frontend/` lane, plus the app entry
 **Files**: `frontend/src/api/client.ts`, `frontend/src/api/types.ts`, `frontend/src/api/queries.ts`
 **Seam(s)**:
 
-- **DTO mirror** (`api/types.ts`) — mirrors the serialized backend DTOs: `backend/.../models/Track.kt`, `models/LabelCandidate.kt` and the JSON returned by `backend/.../api/*Controller.kt` (camelCase, no `@JsonProperty`, except the snake_case `/health` contract); one alias per endpoint (`TrackLookupResponse`, `LabelCatalogResponse`, `DiscoverNewTracksResponse`, `ConsolidateResponse`, `SpotifyStatusResponse`, `ExchangeCodeRequest`, `LabelCandidate`/`LabelCandidatesResponse`, `ConfirmCandidateRequest`, `HealthResponse`/`HealthInternalResponse`) plus the consolidated per-label outcome mirror (`ConsolidateOutcome`, `ConsolidateStage`, `ConsolidateOutcomeError`) and the RFC 9457 `ProblemDetail` error mirror (`code`, optional `outcomes`). A backend DTO change edits this file in the same commit.
+- **DTO mirror** (`api/types.ts`) — mirrors the serialized backend DTOs: `backend/.../models/Track.kt`, `models/LabelCandidate.kt` and the JSON returned by `backend/.../api/*Controller.kt` (camelCase, no `@JsonProperty`, except the snake_case `/health` contract); one alias per endpoint (`TrackLookupResponse`, `LabelCatalogResponse`, `DiscoverNewTracksResponse`, `ConsolidateResponse`, `SpotifyStatusResponse` with `hasPlaylistReadScopes`, `ExchangeCodeRequest`, `LabelCandidate`/`LabelCandidatesResponse`, `ConfirmCandidateRequest`, `PlaylistRef`/`SoundeoConfigResponse`/`SoundeoPlaylistResponse`/`SaveSoundeoConfigRequest`, `HealthResponse`/`HealthInternalResponse`) plus the consolidated per-label outcome mirror (`ConsolidateOutcome`, `ConsolidateStage`, `ConsolidateOutcomeError`) and the RFC 9457 `ProblemDetail` error mirror (`code`, optional `outcomes`, optional `field`). A backend DTO change edits this file in the same commit.
 - **Fetch adapter** (`api/client.ts`) — `BASE` is `VITE_API_BASE ?? "/api"`; `ApiError` carries `status`, the bounded `code`, the optional consolidation `outcomes` and the message parsed from the ProblemDetail (`detail ?? title ?? statusText` via `lib/problem.ts`); `request<T>` guards `204` and empty bodies; `getCandidates` defaults to `status=pending`, and `confirmCandidate`/`rejectCandidate` issue the per-candidate 204 requests.
-- **Query seam** (`api/queries.ts`) — the `keys` factory (`track`, `labelCatalog`, `spotifyStatus`, `candidates`) is the cache contract; `useTrack`/`useLabelCatalog` normalize and gate the ISRC before firing, `useDiscoverNewTracks` invalidates the label catalogue, the Spotify status/exchange/disconnect mutations invalidate `keys.spotifyStatus`, and `useConfirmCandidate`/`useRejectCandidate` invalidate the candidate cache prefix after each per-candidate request; `useConfirmCandidate` forwards the optional `addAlias`/`addOwners` flags (`ConfirmCandidateVariables`) to the confirm endpoint.
+- **Query seam** (`api/queries.ts`) — the `keys` factory (`track`, `labelCatalog`, `spotifyStatus`, `candidates`, `soundeoConfig`, `soundeoPlaylist`) is the cache contract; `useSoundeoConfig`, the keyed lookup `useSoundeoPlaylist(id)` and `useSaveSoundeoConfig` (writes the resolved save response into the config cache) serve the Soundeo page; `useTrack`/`useLabelCatalog` normalize and gate the ISRC before firing, `useDiscoverNewTracks` invalidates the label catalogue, the Spotify status/exchange/disconnect mutations invalidate `keys.spotifyStatus`, and `useConfirmCandidate`/`useRejectCandidate` invalidate the candidate cache prefix after each per-candidate request; `useConfirmCandidate` forwards the optional `addAlias`/`addOwners` flags (`ConfirmCandidateVariables`) to the confirm endpoint.
 
 ### `src/pages` — routed screens
 
-**Purpose**: the five screens — dashboard, label explorer, consolidation, candidate confirmation and the OAuth callback.
-**Files**: `frontend/src/pages/Dashboard.tsx`, `pages/Explorer.tsx`, `pages/Consolidate.tsx`, `pages/LabelCandidates.tsx`, `pages/SpotifyCallback.tsx`
+**Purpose**: the six screens — dashboard, label explorer, consolidation, candidate confirmation, Soundeo and the OAuth callback.
+**Files**: `frontend/src/pages/Dashboard.tsx`, `pages/Explorer.tsx`, `pages/Consolidate.tsx`, `pages/LabelCandidates.tsx`, `pages/Soundeo.tsx`, `pages/SpotifyCallback.tsx`
 **Seam(s)**:
 
 - **Explorer** (`pages/Explorer.tsx`) — the ISRC in the URL search params drives three queries (track, catalogue, new-track discovery); the discover mutation is reset when the ISRC changes.
 - **Consolidate** (`pages/Consolidate.tsx`) — the Spotify connection gate (`useSpotifyStatus()` chooses connect vs the consolidate/disconnect controls) plus the result surface: the pending hint, the 200 success summary with the per-label `OutcomeList` and empty copy, the 502 `partial_failure` message with the same list, and the 401 connect flow / 409 conflict message; consumes `lib/consolidate.ts` helpers and is pinned by jsdom render tests (`Consolidate.test.tsx`).
+- **Soundeo** (`pages/Soundeo.tsx`) — the `/soundeo` screen (heading `Triagem Soundeo`): gates on Spotify connection and the playlist read scopes (one-time reconnect prompt when missing), blocks the run action with an unconfigured explanation, renders the configured-playlists summary row with live names/counts (attention marker for an unresolved ref), and edits the three playlist ids in a modal where each field parses a raw id or Spotify URL, resolves live (`Verificando no Spotify…` → `✓ name · N faixas`), flags invalid/not-found/duplicate inline, keeps save disabled until all resolve and are distinct, and discards edits on cancel; pinned by jsdom render tests (`Soundeo.test.tsx`).
 - **Candidate confirmation** (`pages/LabelCandidates.tsx`) — the `/candidates` dense table (prototype Variant B): `useCandidates()` supplies the pending rows; per-row and bulk confirm/reject issue one request per selected candidate and refresh the pending table; the two confirm-option checkboxes (`Adicionar apelido`, `Adicionar donos ℗`, both checked by default) choose the `addAlias`/`addOwners` flags sent with every confirm; evidence labels and Spotify album/track links come from the candidate row; its render tests run in jsdom (`LabelCandidates.test.tsx`).
 - **OAuth callback** (`pages/SpotifyCallback.tsx`) — exchanges the `code` once (`useRef` guard against React StrictMode's double effect) and navigates to `/consolidate`; the backend stores the token.
 
@@ -31,21 +32,22 @@ Module → key files → seam index for the `frontend/` lane, plus the app entry
 **Files**: `frontend/src/components/{Layout,IsrcInput,TrackList,StatTile,SpotifyConnectButton}.tsx`
 **Seam(s)**:
 
-- **Chrome seam** (`components/Layout.tsx`) — the header nav (`/`, `/introspect`, `/consolidate`, `/candidates`) and the routed `<Outlet />`.
+- **Chrome seam** (`components/Layout.tsx`) — the header nav (`/`, `/introspect`, `/consolidate`, `/candidates`, `/soundeo`) and the routed `<Outlet />`.
 - **ISRC gate** (`components/IsrcInput.tsx`) — normalizes and validates through `lib/isrc.ts`, disables submit while invalid and handles Enter explicitly; every ISRC entry point goes through it.
 - **Track rendering** (`components/TrackList.tsx`) — one row per `Track`, keyed by ISRC/Spotify id; `StatTile` is the dashboard tile primitive.
 
 ### `src/lib` — pure helpers and the Spotify redirect
 
 **Purpose**: the unit-tested ISRC/candidate helpers, ProblemDetail and consolidation outcome mapping, plus the client-side start of the Spotify authorization flow.
-**Files**: `frontend/src/lib/isrc.ts`, `lib/isrc.test.ts`, `lib/problem.ts`, `lib/problem.test.ts`, `lib/consolidate.ts`, `lib/consolidate.test.ts`, `lib/candidates.ts`, `lib/candidates.test.ts`, `lib/spotifyAuth.ts`
+**Files**: `frontend/src/lib/isrc.ts`, `lib/isrc.test.ts`, `lib/problem.ts`, `lib/problem.test.ts`, `lib/consolidate.ts`, `lib/consolidate.test.ts`, `lib/candidates.ts`, `lib/candidates.test.ts`, `lib/soundeo.ts`, `lib/soundeo.test.ts`, `lib/spotifyAuth.ts`
 **Seam(s)**:
 
 - **ISRC rule** (`lib/isrc.ts`) — `ISRC_RE` (`^[A-Z]{2}[A-Z0-9]{3}[0-9]{7}$`), `normalizeIsrc` (trim, strip an optional leading `ISRC` label, strip spaces/hyphens, uppercase) and `isValidIsrc`; the single validation used by both the input and the query hooks, pinned by `isrc.test.ts` and kept aligned with the backend `Isrc` value type.
 - **ProblemDetail parser** (`lib/problem.ts`) — `parseProblem` extracts the bounded `code`, the `detail ?? title ?? statusText` message and the optional consolidation `outcomes` array from a ProblemDetail body; pinned by `problem.test.ts` and consumed by the fetch adapter.
 - **Consolidation outcome mapping** (`lib/consolidate.ts`) — pure per-label row mapping (new-track summary, Spotify playlist URL, pt-BR stage label, error detail) and bounded error-code → screen state mapping; pinned by `consolidate.test.ts`.
 - **Candidate state rules** (`lib/candidates.ts`) — `transitionCandidate` (pending → accepted/rejected; a decided candidate never transitions again, so rejected-stays-rejected), `pendingCandidates` and the pt-BR evidence label/tone map; pinned by `candidates.test.ts`.
-- **Spotify redirect** (`lib/spotifyAuth.ts`) — `SPOTIFY_REDIRECT_URI` (exact-match loopback) and `beginSpotifyLogin()` build the consent URL; the returned code is exchanged **server-side** through `useExchangeSpotifyCode`. No token is stored in the browser.
+- **Soundeo parsing** (`lib/soundeo.ts`) — `parsePlaylistId` parses a raw 22-character playlist id, an open.spotify.com URL or a spotify:playlist URI; `duplicateRoles` flags duplicate ids across the three configured fields; `ROLE_LABELS` carries the pt-BR field labels; pinned by `soundeo.test.ts`.
+- **Spotify redirect** (`lib/spotifyAuth.ts`) — `SPOTIFY_REDIRECT_URI` (exact-match loopback) and `beginSpotifyLogin()` build the consent URL requesting modify and playlist read scopes; the returned code is exchanged **server-side** through `useExchangeSpotifyCode`. No token is stored in the browser.
 
 ### Theme and root wiring
 
@@ -61,6 +63,6 @@ Module → key files → seam index for the `frontend/` lane, plus the app entry
 ## Entry points
 
 - `frontend/src/main.tsx` — mounts React `StrictMode` with the `QueryClient` and the browser router.
-- `frontend/src/App.tsx` — the route table: `/` under `Layout` (index `Dashboard`, `introspect`, `consolidate`, `candidates`) plus `/callback` outside the chrome.
+- `frontend/src/App.tsx` — the route table: `/` under `Layout` (index `Dashboard`, `introspect`, `consolidate`, `candidates`, `soundeo`) plus `/callback` outside the chrome.
 - `frontend/index.html` — the Vite HTML shell with the `#root` mount.
 - `frontend/vite.config.ts` — dev server host/port, base path and API proxy.
