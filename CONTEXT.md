@@ -72,6 +72,14 @@ _Avoid_: error message, status text
 The single Spotify account label-follower currently acts on; disconnected when its credentials are rejected.
 _Avoid_: session, token
 
+**Soundeo lookup**:
+Searching Soundeo's catalog for a track by its base title and artists to decide whether it has a **Soundeo match**.
+_Avoid_: scrape, crawl
+
+**Soundeo match**:
+The first Soundeo search row matching a track on equal normalized base title and at least one shared normalized artist, identified by its Soundeo track page URL.
+_Avoid_: search hit, result
+
 **Soundeo check**:
 The split of a Spotify playlist's tracks against the Soundeo catalog — matched tracks move to the in-Soundeo destination, confirmed misses to the not-in-Soundeo destination, unresolved tracks stay in the source.
 _Avoid_: Soundeo sync, Soundeo scan

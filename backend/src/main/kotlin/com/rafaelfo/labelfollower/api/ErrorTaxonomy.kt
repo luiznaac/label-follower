@@ -8,6 +8,7 @@ import com.rafaelfo.labelfollower.usecases.error.InvalidArgumentException
 import com.rafaelfo.labelfollower.usecases.error.PartialFailureException
 import com.rafaelfo.labelfollower.usecases.error.PermissionDeniedException
 import com.rafaelfo.labelfollower.usecases.error.ResourceNotFoundException
+import com.rafaelfo.labelfollower.usecases.error.SoundeoUnavailableException
 import com.rafaelfo.labelfollower.usecases.error.UnauthenticatedException
 import com.rafaelfo.labelfollower.usecases.error.UpstreamErrorException
 import com.rafaelfo.labelfollower.usecases.error.UpstreamInvalidPayloadException
@@ -80,6 +81,12 @@ object ErrorTaxonomy {
             status = HttpStatus.BAD_GATEWAY.value(),
             title = "Partial Failure",
             detail = ErrorDetails.detailFor(TelemetryAttributes.PARTIAL_FAILURE),
+            code = exception.code,
+        )
+        is SoundeoUnavailableException -> ProblemDescriptor(
+            status = HttpStatus.BAD_GATEWAY.value(),
+            title = "Soundeo Unavailable",
+            detail = ErrorDetails.detailFor(TelemetryAttributes.SOUNDEO_UNAVAILABLE),
             code = exception.code,
         )
     }

@@ -16,6 +16,8 @@ object ErrorDetails {
         TelemetryAttributes.UPSTREAM_ERROR -> "The upstream service failed to respond."
         TelemetryAttributes.UPSTREAM_INVALID_PAYLOAD -> "The upstream service returned an invalid payload."
         TelemetryAttributes.PARTIAL_FAILURE -> "Some labels failed to consolidate."
+        TelemetryAttributes.SOUNDEO_UNAVAILABLE ->
+            "The Soundeo service is unavailable or its credentials were rejected."
         else -> "The request could not be processed."
     }
 }

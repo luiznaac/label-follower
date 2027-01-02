@@ -7,7 +7,7 @@ Module → key files → seam index for the label-follower monorepo, plus the ap
 ### `backend/` — Kotlin / Spring Boot service
 **Purpose**: the HTTP API, the label/track store and the Spotify integration that discovers new tracks and builds playlists.
 **Map**: [`backend/docs/code-map.md`](../backend/docs/code-map.md)
-**Seam(s)**: the usecase ports (`OurInfoGateway`, `TrackRecordingGateway`, `UnitOfWork`, `ExternalInfoGateway`, `UserInfoGateway`, `AuthGateway`, `PlaylistRunGateway`, `SoundeoCheckStore`) separate business logic from persistence and Spotify; `TrackRecorder` is the single recording write path; the lane map holds the per-package detail and the layering guard.
+**Seam(s)**: the usecase ports (`OurInfoGateway`, `TrackRecordingGateway`, `UnitOfWork`, `ExternalInfoGateway`, `UserInfoGateway`, `AuthGateway`, `PlaylistRunGateway`, `TrackSearchGateway`, `SoundeoCheckStore`) separate business logic from persistence and Spotify; `TrackRecorder` is the single recording write path; the lane map holds the per-package detail and the layering guard.
 
 ### `frontend/` — React / Vite SPA
 **Purpose**: the browser screens — dashboard, label explorer, consolidation, candidate confirmation, Soundeo and the Spotify OAuth callback — over the backend's HTTP API.

@@ -6,6 +6,7 @@ import com.rafaelfo.labelfollower.usecases.error.InvalidArgumentException
 import com.rafaelfo.labelfollower.usecases.error.PartialFailureException
 import com.rafaelfo.labelfollower.usecases.error.PermissionDeniedException
 import com.rafaelfo.labelfollower.usecases.error.ResourceNotFoundException
+import com.rafaelfo.labelfollower.usecases.error.SoundeoUnavailableException
 import com.rafaelfo.labelfollower.usecases.error.UnauthenticatedException
 import com.rafaelfo.labelfollower.usecases.error.UpstreamErrorException
 import com.rafaelfo.labelfollower.usecases.error.UpstreamInvalidPayloadException
@@ -27,6 +28,7 @@ class ErrorTaxonomyTest : DescribeSpec({
                 UpstreamErrorException(),
                 UpstreamInvalidPayloadException(),
                 PartialFailureException(emptyList()),
+                SoundeoUnavailableException(),
             ).associate { ErrorTaxonomy.describe(it) to it.code }
 
             descriptors shouldBe mapOf(
@@ -84,6 +86,12 @@ class ErrorTaxonomyTest : DescribeSpec({
                     detail = "Some labels failed to consolidate.",
                     code = "partial_failure",
                 ) to "partial_failure",
+                ProblemDescriptor(
+                    status = 502,
+                    title = "Soundeo Unavailable",
+                    detail = "The Soundeo service is unavailable or its credentials were rejected.",
+                    code = "soundeo_unavailable",
+                ) to "soundeo_unavailable",
             )
         }
     }

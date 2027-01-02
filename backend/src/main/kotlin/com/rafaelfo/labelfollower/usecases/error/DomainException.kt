@@ -42,3 +42,6 @@ class PartialFailureException(
     val outcomes: List<ConsolidateOutcome>,
     cause: Throwable? = null,
 ) : DomainException(TelemetryAttributes.PARTIAL_FAILURE, cause)
+
+class SoundeoUnavailableException(cause: Throwable? = null) :
+    DomainException(TelemetryAttributes.SOUNDEO_UNAVAILABLE, cause)

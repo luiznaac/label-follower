@@ -46,6 +46,7 @@ object TelemetryAttributes {
     const val UPSTREAM_ERROR = "upstream_error"
     const val UPSTREAM_INVALID_PAYLOAD = "upstream_invalid_payload"
     const val PARTIAL_FAILURE = "partial_failure"
+    const val SOUNDEO_UNAVAILABLE = "soundeo_unavailable"
     const val DOMAIN_ERROR = "domain_error"
 
     const val SERVICE_NAME = "service.name"

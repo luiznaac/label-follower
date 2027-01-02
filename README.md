@@ -6,7 +6,7 @@ Keep up with the record labels you follow on Spotify: label-follower finds new t
 
 ## Quickstart
 
-JDK 17, Node 22 and Docker (for MySQL), plus a Spotify app client secret — copy [`.env.example`](.env.example) to `.env` and fill it in; the [Spotify app runbook](docs/runbooks/spotify-app.md) covers the app and its redirect URI.
+JDK 17, Node 22 and Docker (for MySQL), plus a Spotify app client secret and Soundeo credentials — copy [`.env.example`](.env.example) to `.env` and fill it in; the [Spotify app runbook](docs/runbooks/spotify-app.md) covers the Spotify app and its redirect URI, and the [Soundeo runbook](docs/runbooks/soundeo.md) covers the Soundeo session credentials and base-URI override.
 
 ```bash
 npm run setup
@@ -56,6 +56,7 @@ The backend owns the Spotify integration, the label and track store, and the pla
 - **Plaintext refresh token at rest.** The connected Spotify refresh token is stored unencrypted in the `spotify_account` row in MySQL; anyone who can read that database, its volume or its backups can act as the connected Spotify account. This is accepted for single-user self-hosting — protect the database accordingly.
 - **Public client ID.** The Spotify app client ID is public and committed in `backend/src/main/resources/application.properties`; it is not a secret. Only the client secret is secret and supplied as an environment variable.
 - Live Spotify needs a real app client secret — it rejects a fake value. Offline acceptance does not: the [acceptance runbook](docs/runbooks/acceptance.md) points the API at the in-repo Spotify stub, which accepts a dev-only fixture secret.
+- Soundeo lookup runs through an authenticated Soundeo web session: `SOUNDEO_EMAIL` and `SOUNDEO_PASSWORD` come from the environment with no defaults, and a missing or rejected credential fails a Soundeo run loudly with `soundeo_unavailable` before any track is touched. The lookup reads Soundeo's search-results page at human ~1 request/second pacing (knowingly crossing robots.txt's `/search` disallow for a single-user human-paced lookup); `SOUNDEO_BASE_URI` overrides the base URL for a local stub. See the [Soundeo runbook](docs/runbooks/soundeo.md).
 - The Spotify app, its redirect URI and the client secret are a manual third-party setup — see the [Spotify app runbook](docs/runbooks/spotify-app.md).
 - The Consolidate flow creates playlists on the Spotify account the backend holds, so only that account can consolidate.
 - The UI is dark-only, so the primary screenshot is a dark-theme capture; there is no light theme to capture.
@@ -73,6 +74,7 @@ The backend owns the Spotify integration, the label and track store, and the pla
 - [Frontend coding standards](frontend/CODING_STANDARDS.md) — open it when a React idiom is not enforced by Biome or tsc.
 - [Observability contract](backend/docs/observability.md) — open it before adding or changing anything that emits telemetry.
 - [Spotify app runbook](docs/runbooks/spotify-app.md) — open it when creating the Spotify app, setting the redirect URI or rotating the client secret.
+- [Soundeo runbook](docs/runbooks/soundeo.md) — open it when configuring the Soundeo session credentials, overriding the base URI or checking the lookup's posture.
 - [Acceptance runbook](docs/runbooks/acceptance.md) — open it to boot the stack offline (MySQL, Spotify stub, API, SPA) for the [dependency-smoke manifest](docs/assets/dependency-smoke.json).
 - [Repo page runbook](docs/runbooks/repo-page.md) — open it when the description, topics or social preview need to follow the primary screen.
 - [Decision records](docs/adr/) — open them when a hard-to-reverse choice needs its rationale.
