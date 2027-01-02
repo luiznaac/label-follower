@@ -156,6 +156,23 @@ class OurInfoGatewayIntegrationTest : StringSpec({
         }
     }
 
+    "counts the recorded catalog tracks of a label" {
+        val recorder = getBean<TrackRecorder>()
+        val gateway = getBean<OurInfoGateway>()
+        val label = Label.seed(reportedLabel = "Monstercat")
+        val tracks = setOf(
+            Track(name = "Surface", isrc = "CA5KR2600001", spotifyId = "spotify-track-1"),
+            Track(name = "Uncaged", isrc = "CA5KR2600002", spotifyId = "spotify-track-2"),
+        )
+
+        gateway.recordedTrackCount(label.canonicalName) shouldBe 0
+        gateway.recordedTrackCount("unknown") shouldBe 0
+
+        recorder.record(label, setOf(album(id = "spotify-album-1", tracks = tracks)))
+
+        gateway.recordedTrackCount(label.canonicalName) shouldBe 2
+    }
+
     "records standalone run tracks linked to the label without an album" {
         val recorder = getBean<TrackRecorder>()
         val gateway = getBean<OurInfoGateway>()

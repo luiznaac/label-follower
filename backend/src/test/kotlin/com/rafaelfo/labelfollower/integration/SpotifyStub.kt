@@ -39,7 +39,7 @@ data class StubRequest(
     val body: String,
 )
 
-enum class StubOperation { PLAYLIST_CREATE, PLAYLIST_ADD, PLAYLIST_REMOVE, PLAYLIST_READ }
+enum class StubOperation { TRACK_LOOKUP, PLAYLIST_CREATE, PLAYLIST_ADD, PLAYLIST_REMOVE, PLAYLIST_READ }
 
 sealed interface StubFault {
     val operation: StubOperation
@@ -65,6 +65,7 @@ private const val DEFAULT_GRANTED_SCOPES =
     "playlist-modify-public playlist-modify-private " +
         "playlist-read-private playlist-read-collaborative"
 private val LABEL_QUERY = Regex("""label:\s*"?([^"]+)"?""")
+private val ISRC_QUERY = Regex("""isrc:\s*(\S+)""", RegexOption.IGNORE_CASE)
 private val PLAYLIST_ITEMS_PATH = Regex("^/v1/playlists/([^/]+)/items$")
 private val PLAYLIST_PATH = Regex("^/v1/playlists/([^/]+)$")
 private val ARTIST_ALBUMS_PATH = Regex("^/v1/artists/[^/]+/albums$")
@@ -157,6 +158,7 @@ class SpotifyStub {
             method == "GET" && path == "/v1/albums" -> albumsById(url)
             method == "GET" && path.startsWith("/v1/albums/") -> albumById(path.removePrefix("/v1/albums/"))
             method == "GET" && path == "/v1/tracks" -> tracksById(url)
+            method == "GET" && path.startsWith("/v1/tracks/") -> trackById(path.removePrefix("/v1/tracks/"))
             method == "GET" && ARTIST_ALBUMS_PATH.matches(path) ->
                 json(200, mapOf("items" to emptyList<Any>(), "total" to 0))
             method == "POST" && path == "/v1/me/playlists" -> createPlaylist(body)
@@ -200,10 +202,13 @@ class SpotifyStub {
         )
     }
 
-    private fun searchResponse(url: HttpUrl): MockResponse {
-        if (url.queryParameter("type") != "album") {
-            return searchPage(url, albums = emptyList(), tracks = emptyList())
-        }
+    private fun searchResponse(url: HttpUrl): MockResponse = when (url.queryParameter("type")) {
+        "album" -> albumSearch(url)
+        "track" -> trackSearch(url)
+        else -> searchPage(url, albums = emptyList(), tracks = emptyList())
+    }
+
+    private fun albumSearch(url: HttpUrl): MockResponse {
         val query = url.queryParameter("q").orEmpty()
         val labelName = LABEL_QUERY.find(query)?.groupValues?.get(1)?.trim()
         val albums = catalog.entries
@@ -211,6 +216,15 @@ class SpotifyStub {
             ?.value
             .orEmpty()
         return searchPage(url, albums = albums.map(::simplifiedAlbum), tracks = emptyList())
+    }
+
+    private fun trackSearch(url: HttpUrl): MockResponse {
+        val query = url.queryParameter("q").orEmpty()
+        val isrc = ISRC_QUERY.find(query)?.groupValues?.get(1)?.trim()
+        return faulted(StubOperation.TRACK_LOOKUP, null) {
+            val tracks = isrc?.let(::findTrackByIsrc)?.let { listOf(trackJson(it)) }.orEmpty()
+            searchPage(url, albums = emptyList(), tracks = tracks)
+        }
     }
 
     private fun searchPage(
@@ -242,6 +256,13 @@ class SpotifyStub {
         val ids = url.queryParameter("ids").orEmpty().split(",").filter { it.isNotBlank() }
         val tracks = ids.map { id -> findTrack(id)?.let { trackJson(it) } }
         return json(200, mapOf("tracks" to tracks))
+    }
+
+    private fun trackById(id: String): MockResponse {
+        val located = findTrack(id) ?: return errorResponse(404, "Track not found: $id")
+        return faulted(StubOperation.TRACK_LOOKUP, null) {
+            json(200, trackJson(located))
+        }
     }
 
     private fun createPlaylist(body: String): MockResponse {
@@ -351,13 +372,18 @@ class SpotifyStub {
         .flatMap { (label, albums) -> albums.map { album -> LocatedAlbum(label, album) } }
         .firstOrNull { it.album.id == id }
 
-    private fun findTrack(id: String): LocatedTrack? = catalog.entries
+    private fun findTrack(id: String): LocatedTrack? = allTracks()
+        .firstOrNull { it.track.id == id }
+
+    private fun findTrackByIsrc(isrc: String): LocatedTrack? = allTracks()
+        .firstOrNull { it.track.isrc.equals(isrc, ignoreCase = true) }
+
+    private fun allTracks(): List<LocatedTrack> = catalog.entries
         .flatMap { (label, albums) ->
             albums.flatMap { album ->
                 album.tracks.map { track -> LocatedTrack(label, album, track) }
             }
         }
-        .firstOrNull { it.track.id == id }
 }
 
 private typealias JsonObject = Map<String, Any?>
