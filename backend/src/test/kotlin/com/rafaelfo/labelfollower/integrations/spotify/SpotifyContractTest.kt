@@ -414,6 +414,7 @@ class SpotifyContractTest : StringSpec({
                     ownerKeys = setOf("label 1"),
                     artistIds = setOf("artist-1"),
                 ),
+                artists = listOf("Artist 1"),
             )
             harness.server.requestCount shouldBe 2
             val search = harness.server.takeRequest()
@@ -421,6 +422,42 @@ class SpotifyContractTest : StringSpec({
             requestUrl(search).queryParameter("q") shouldBe "isrc:$ISRC"
             val album = harness.server.takeRequest()
             requestUrl(album).encodedPath shouldBe "/v1/albums/album-1"
+        }
+    }
+
+    "single track lookup by Spotify id fetches the track then its album" {
+        withHarness { harness ->
+            harness.enqueueJson(trackPayload().toJson())
+            harness.enqueueJson(albumPayload().toJson())
+
+            harness.gateway.findTrackBySpotifyId("track-1") shouldBe TrackLookup(
+                track = Track(name = "Track 1", isrc = ISRC, spotifyId = "track-1"),
+                label = Label.seed(
+                    reportedLabel = "Label 1",
+                    copyrights = setOf("2023 Label 1"),
+                    ownerKeys = setOf("label 1"),
+                    artistIds = setOf("artist-1"),
+                ),
+                artists = listOf("Artist 1"),
+            )
+            harness.server.requestCount shouldBe 2
+            val track = harness.server.takeRequest()
+            requestUrl(track).encodedPath shouldBe "/v1/tracks/track-1"
+            val album = harness.server.takeRequest()
+            requestUrl(album).encodedPath shouldBe "/v1/albums/album-1"
+        }
+    }
+
+    "a single track lookup by Spotify id returns null on 404 without fetching an album" {
+        withHarness { harness ->
+            harness.server.enqueue(
+                MockResponse().setResponseCode(404).setBody("""{"error":{"status":404}}"""),
+            )
+
+            harness.gateway.findTrackBySpotifyId("missing-track") shouldBe null
+
+            harness.server.requestCount shouldBe 1
+            requestUrl(harness.server.takeRequest()).encodedPath shouldBe "/v1/tracks/missing-track"
         }
     }
 

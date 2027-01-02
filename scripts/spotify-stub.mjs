@@ -8,7 +8,7 @@
 //   GET  /v1/me              the connected (fixture) user
 //   GET  /v1/search          isrc: track lookup and label: album lookup
 //   GET  /v1/albums[/{id}]   album lookups (single and ?ids=)
-//   GET  /v1/tracks          track lookups by ?ids=
+//   GET  /v1/tracks[/{id}]   track lookups by ?ids= and single id
 //   GET  /v1/artists/{id}/albums  Get Artist's Albums, paged
 //   POST /v1/me/playlists    create a playlist
 //   POST /v1/playlists/{id}/items  add items to a playlist
@@ -431,6 +431,7 @@ function apiOperation(method, pathname) {
     return "albums";
   }
   if (pathname === "/v1/tracks" && method === "GET") return "tracks";
+  if (/^\/v1\/tracks\/[^/]+$/.test(pathname) && method === "GET") return "tracks";
   if (/^\/v1\/artists\/[^/]+\/albums$/.test(pathname) && method === "GET") {
     return "artist_albums";
   }
@@ -695,6 +696,14 @@ export function createStub({
     return json(200, { tracks });
   }
 
+  function handleTrack({ pathname }) {
+    const id = pathname.slice("/v1/tracks/".length);
+    const track = data.tracksById.get(id);
+    if (!track) return apiError(404, `Track not found: ${id}`);
+    const album = findAlbum(data, track.albumId);
+    return json(200, trackJson(track, album));
+  }
+
   function handlePlaylist({ method, pathname, headers, body }) {
     if (matchPlaylistCreate(method, pathname)) {
       if (!isJsonContentType(headers)) {
@@ -788,6 +797,10 @@ export function createStub({
 
     if (pathname === "/v1/tracks" && method === "GET") {
       return handleTracks({ searchParams });
+    }
+
+    if (/^\/v1\/tracks\/[^/]+$/.test(pathname) && method === "GET") {
+      return handleTrack({ pathname });
     }
 
     if (/^\/v1\/artists\/[^/]+\/albums$/.test(pathname) && method === "GET") {

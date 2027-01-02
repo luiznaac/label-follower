@@ -12,6 +12,8 @@ interface OurInfoGateway {
 
     fun knownTrackIsrcs(canonicalKey: String): Set<String>
 
+    fun recordedTrackCount(canonicalKey: String): Int
+
     fun getLabelBy(labelName: String): Label?
 
     fun getLabels(): Set<Label>

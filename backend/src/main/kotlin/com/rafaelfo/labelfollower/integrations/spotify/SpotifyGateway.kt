@@ -1,6 +1,7 @@
 package com.rafaelfo.labelfollower.integrations.spotify
 
 import com.rafaelfo.labelfollower.integrations.spotify.models.SpotifyAlbum
+import com.rafaelfo.labelfollower.integrations.spotify.models.SpotifyTrack
 import com.rafaelfo.labelfollower.models.Album
 import com.rafaelfo.labelfollower.models.CatalogInterval
 import com.rafaelfo.labelfollower.models.Label
@@ -18,13 +19,17 @@ class SpotifyGateway(
     private val spotifyArtistGateway: SpotifyArtistGateway,
 ) : ExternalInfoGateway {
 
-    override fun findTrackBy(isrc: String): TrackLookup? {
-        val spotifyTrack = spotifyTrackGateway.findTrackBy(isrc) ?: return null
+    override fun findTrackBy(isrc: String): TrackLookup? =
+        spotifyTrackGateway.findTrackBy(isrc)?.let(::toTrackLookup)
+
+    override fun findTrackBySpotifyId(spotifyId: String): TrackLookup? =
+        spotifyTrackGateway.findTrackById(spotifyId)?.let(::toTrackLookup)
+
+    private fun toTrackLookup(spotifyTrack: SpotifyTrack): TrackLookup {
         val track = spotifyTrack.toTrack()
         val label = spotifyAlbumGateway.findAlbumBy(spotifyTrack)
             .toLabel(additionalArtistIds = spotifyTrack.artistIds())
-
-        return TrackLookup(track = track, label = label)
+        return TrackLookup(track = track, label = label, artists = spotifyTrack.artistNames())
     }
 
     override fun searchAlbums(label: Label, interval: CatalogInterval): Set<Album> =

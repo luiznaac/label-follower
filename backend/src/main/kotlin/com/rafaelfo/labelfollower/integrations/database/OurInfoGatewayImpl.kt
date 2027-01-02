@@ -27,11 +27,7 @@ class OurInfoGatewayImpl(
 ) : OurInfoGateway {
 
     override fun knownTrackIsrcs(canonicalKey: String): Set<String> = transaction {
-        val labelId = LabelTable.selectAll()
-            .where { LabelTable.canonicalName eq canonicalKey }
-            .map { it[LabelTable.id] }
-            .firstOrNull()
-            ?: return@transaction emptySet()
+        val labelId = labelIdFor(canonicalKey) ?: return@transaction emptySet()
 
         val trackIds = LabelTrackTable.selectAll()
             .where { LabelTrackTable.label eq labelId }
@@ -45,6 +41,20 @@ class OurInfoGatewayImpl(
                 .toSet()
         }
     }
+
+    override fun recordedTrackCount(canonicalKey: String): Int = transaction {
+        val labelId = labelIdFor(canonicalKey) ?: return@transaction 0
+
+        LabelTrackTable.selectAll()
+            .where { LabelTrackTable.label eq labelId }
+            .count()
+            .toInt()
+    }
+
+    private fun labelIdFor(canonicalKey: String): EntityID<Int>? = LabelTable.selectAll()
+        .where { LabelTable.canonicalName eq canonicalKey }
+        .map { it[LabelTable.id] }
+        .firstOrNull()
 
     override fun getLabelBy(labelName: String): Label? = transaction {
         val canonicalName = LabelCanonicalization.canonicalKey(labelName)

@@ -92,6 +92,18 @@ test("search by isrc returns the fixture track with its album id", () => {
   assert.equal(track.album.id, "album-ncs-1");
 });
 
+test("single track lookup by id returns the fixture track with its album id", () => {
+  const stub = createStub();
+  const response = call(stub, "GET", "/v1/tracks/trk-ncs-1", { headers: BEARER });
+  assert.equal(response.status, 200);
+  assert.equal(response.json.id, "trk-ncs-1");
+  assert.equal(response.json.external_ids.isrc, "USNC10000001");
+  assert.equal(response.json.album.id, "album-ncs-1");
+
+  const missing = call(stub, "GET", "/v1/tracks/missing", { headers: BEARER });
+  assert.equal(missing.status, 404);
+});
+
 test("search by label returns that label's albums", () => {
   const stub = createStub();
   const response = call(

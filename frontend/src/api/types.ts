@@ -100,6 +100,51 @@ export type ConfirmCandidateResponse = undefined;
 /** POST /label/candidates/{id}/reject — 204 with an empty body. */
 export type RejectCandidateResponse = undefined;
 
+/**
+ * Label signature — the identity the Follow flow previews and persists. `artists` are the
+ * accepted artist roster ids.
+ */
+export interface LabelSignature {
+  displayName: string;
+  aliases: string[];
+  ownerKeys: string[];
+  artists: string[];
+}
+
+/** The resolved track preview — `artists` are the track's credited artist names. */
+export interface ResolvedTrack {
+  isrc: string;
+  name: string;
+  spotifyId: string;
+  artists: string[];
+}
+
+/** GET /label/resolve?input=<isrc|spotify-track-link> — read-only preview. */
+export interface ResolveLabelResponse {
+  track: ResolvedTrack;
+  label: LabelSignature;
+  followed: boolean;
+}
+
+/** POST /label/follow — body; the backend re-resolves the input server-side. */
+export interface FollowLabelRequest {
+  input: string;
+}
+
+/**
+ * A followed label — POST /label/follow returns one and GET /label/followed returns the list.
+ * `recordedTrackCount` is the label's recorded catalog track count.
+ */
+export interface FollowedLabel extends LabelSignature {
+  recordedTrackCount: number;
+}
+
+/** POST /label/follow — the followed label (idempotent when already followed). */
+export type FollowLabelResponse = FollowedLabel;
+
+/** GET /label/followed — read-only list of followed labels. */
+export type FollowedLabelsResponse = FollowedLabel[];
+
 /** GET /auth/spotify/status */
 export interface SpotifyStatusResponse {
   connected: boolean;
@@ -133,5 +178,6 @@ export interface HealthInternalResponse {
   is_healthy: boolean;
 }
 
-// `Label` (backend models/Label.kt) is never serialized by any endpoint, so it is
-// intentionally not mirrored here.
+// `Label` (backend models/Label.kt) is never serialized directly by any endpoint; the follow
+// endpoints serialize the `LabelSignature` DTO above, so the domain model is intentionally not
+// mirrored here.
