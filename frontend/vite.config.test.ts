@@ -25,8 +25,12 @@ describe("vite dev server", () => {
     expect(server.strictPort).toBe(true);
   });
 
-  it("proxies /api to the backend's block port", () => {
-    expect(devServer().proxy?.["/api"]).toMatchObject({ target: "http://localhost:8120" });
+  it("proxies /api to the backend's block port with hour-long timeouts", () => {
+    expect(devServer().proxy?.["/api"]).toMatchObject({
+      target: "http://localhost:8120",
+      timeout: 3_600_000,
+      proxyTimeout: 3_600_000,
+    });
   });
 
   it("lets an explicit FRONTEND_DEV_PORT override the committed port", () => {

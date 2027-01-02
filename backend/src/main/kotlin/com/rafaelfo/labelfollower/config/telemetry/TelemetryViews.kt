@@ -16,6 +16,10 @@ object TelemetryViews {
     val views: List<Pair<InstrumentSelector, View>> = listOf(
         histogram(MetricCatalog.HTTP_SERVER_DURATION, MetricCatalog.HTTP_SERVER_ATTRIBUTES),
         histogram(MetricCatalog.HTTP_CLIENT_DURATION, MetricCatalog.HTTP_CLIENT_ATTRIBUTES),
+        attributeFilter(
+            MetricCatalog.SOUNDEO_TRACKS_CLASSIFIED,
+            MetricCatalog.SOUNDEO_TRACK_CLASSIFIED_ATTRIBUTES,
+        ),
         drop(MetricCatalog.DROPPED_HTTP_SERVER_COUNT),
         drop(MetricCatalog.DROPPED_HTTP_REQUEST_BODY_SIZE),
         drop(MetricCatalog.DROPPED_HTTP_RESPONSE_BODY_SIZE),
@@ -31,6 +35,11 @@ object TelemetryViews {
                         .build(),
                 ),
             )
+            .setAttributeFilter(attributeKeys)
+            .build()
+
+    private fun attributeFilter(name: String, attributeKeys: Set<String>) =
+        selector(name) to View.builder()
             .setAttributeFilter(attributeKeys)
             .build()
 

@@ -49,6 +49,15 @@ class SpotifyHttpClient(
         rafaHttp.post(url, formBody, body, headers)
     }
 
+    fun delete(
+        url: String,
+        path: String,
+        headers: Map<String, String>,
+        body: Map<String, Any?>,
+    ): Response = execute(retryable = false) {
+        rafaHttp.delete(url, path, headers, body)
+    }
+
     private fun execute(
         retryable: Boolean,
         tokenRequest: Boolean = false,

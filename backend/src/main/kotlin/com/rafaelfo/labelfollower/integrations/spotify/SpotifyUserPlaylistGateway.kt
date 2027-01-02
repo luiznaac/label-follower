@@ -3,6 +3,7 @@ package com.rafaelfo.labelfollower.integrations.spotify
 import com.rafaelfo.labelfollower.integrations.httputils.parsedBody
 import com.rafaelfo.labelfollower.models.Label
 import com.rafaelfo.labelfollower.models.PlaylistSummary
+import com.rafaelfo.labelfollower.models.PlaylistTrack
 import com.rafaelfo.labelfollower.models.Track
 import com.rafaelfo.labelfollower.usecases.UserInfoGateway
 import com.rafaelfo.labelfollower.usecases.error.PermissionDeniedException
@@ -29,16 +30,36 @@ class SpotifyUserPlaylistGateway(
         }.parsedBody<SpotifyCreatePlaylistResponse>().id.requiredPayloadField()
 
     override fun addTracks(playlistId: String, tracks: Set<Track>) {
-        tracks.chunked(size = PLAYLIST_URIS_MAX)
-            .forEach { chunkedTracks ->
+        addTrackIds(playlistId, tracks.map { it.spotifyId })
+    }
+
+    override fun addTrackIds(playlistId: String, spotifyTrackIds: List<String>) {
+        spotifyTrackIds.chunked(size = PLAYLIST_URIS_MAX)
+            .forEach { chunkedTrackIds ->
                 spotifyUserAuth.withFreshAccessToken { userToken ->
                     spotifyHttpClient.post(
                         url = "${spotifyConfig.apiUri}/v1/playlists/$playlistId/items",
                         headers = authHeaders(userToken),
                         body = mapOf(
-                            "uris" to chunkedTracks.map { "spotify:track:${it.spotifyId}" },
+                            "uris" to chunkedTrackIds.map { "spotify:track:$it" },
                         ),
                         notFoundIsResourceNotFound = true,
+                    )
+                }
+            }
+    }
+
+    override fun removeTrackIds(playlistId: String, spotifyTrackIds: List<String>) {
+        spotifyTrackIds.chunked(size = PLAYLIST_URIS_MAX)
+            .forEach { chunkedTrackIds ->
+                spotifyUserAuth.withFreshAccessToken { userToken ->
+                    spotifyHttpClient.delete(
+                        url = spotifyConfig.apiUri,
+                        path = "v1/playlists/$playlistId/items",
+                        headers = authHeaders(userToken),
+                        body = mapOf(
+                            "items" to chunkedTrackIds.map { mapOf("uri" to "spotify:track:$it") },
+                        ),
                     )
                 }
             }
@@ -48,6 +69,20 @@ class SpotifyUserPlaylistGateway(
         readPlaylistItems(playlistId = playlistId)
             .mapNotNull { (it?.track ?: it?.item)?.id?.takeIf(String::isNotBlank) }
             .toSet()
+
+    override fun getPlaylistTracks(playlistId: String): List<PlaylistTrack> =
+        readPlaylistItems(playlistId = playlistId).mapNotNull(::toPlaylistTrack)
+
+    private fun toPlaylistTrack(item: SpotifyPlaylistItem?): PlaylistTrack? {
+        val track = item?.track ?: item?.item ?: return null
+        val id = track.id?.takeIf(String::isNotBlank) ?: return null
+        return PlaylistTrack(
+            spotifyId = id,
+            name = track.name?.takeIf(String::isNotBlank) ?: id,
+            artists = track.artists.orEmpty()
+                .mapNotNull { it?.name?.takeIf(String::isNotBlank) },
+        )
+    }
 
     override fun getPlaylist(playlistId: String): PlaylistSummary = try {
         spotifyUserAuth.withFreshAccessToken { userToken ->
@@ -114,7 +149,13 @@ private data class SpotifyPlaylistItem(
     val item: SpotifyPlaylistTrack? = null,
 )
 
-private data class SpotifyPlaylistTrack(val id: String? = null)
+private data class SpotifyPlaylistTrack(
+    val id: String? = null,
+    val name: String? = null,
+    val artists: List<SpotifyPlaylistArtist?>? = null,
+)
+
+private data class SpotifyPlaylistArtist(val name: String? = null)
 
 private data class SpotifyPlaylistResponse(
     val id: String? = null,

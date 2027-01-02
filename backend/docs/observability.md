@@ -225,6 +225,10 @@ Pool series exist only where a pool exists. This lane has none, so no `db.client
 
 Name `<domain>.<event>` — lowercase, dot-separated, past tense (`orders.created`, `contracts.synced`); dimensions are attributes, never name interpolation. Counter, unit `{event}` → Prometheus `<domain>_<event>_total`. Counters first; a histogram needs an explicit unit, explicit buckets and a documented rationale. Attributes: bounded dimensions only, ≤ 5 per metric, listed in this file's catalog table when added. One metric per business event — never per function call, never derived from logs. Declared through the OTel `Meter` API at the usecase layer (mirroring SLF4J) with a single custom meter scope: scope name = `service.name`, scope version = app version. The composition root injects the meter, so tests get the API's no-op meter.
 
+| Metric | Type | Unit | Attributes | Rationale |
+|---|---|---|---|---|
+| `soundeo.tracks.classified` | Counter | `{event}` | `soundeo.outcome` (`in_soundeo`, `not_in_soundeo`, `unresolved`) | one increment per classified track outcome; the completed run also logs `soundeo.check.completed` carrying the three per-run counts as log attributes |
+
 ### Cardinality rules (hard)
 
 - Never a metric attribute: `request.id`, `job.id`, user/session/order ids, raw URL paths, query strings, full URLs, user-agent strings, client IPs, emails, free-text error messages, timestamps. `request.id` is a **log** attribute only.

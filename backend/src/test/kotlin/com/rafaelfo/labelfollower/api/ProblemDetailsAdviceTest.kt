@@ -10,6 +10,7 @@ import com.rafaelfo.labelfollower.usecases.error.InvalidArgumentException
 import com.rafaelfo.labelfollower.usecases.error.PartialFailureException
 import com.rafaelfo.labelfollower.usecases.error.PermissionDeniedException
 import com.rafaelfo.labelfollower.usecases.error.ResourceNotFoundException
+import com.rafaelfo.labelfollower.usecases.error.SoundeoNotConfiguredException
 import com.rafaelfo.labelfollower.usecases.error.SoundeoUnavailableException
 import com.rafaelfo.labelfollower.usecases.error.UnauthenticatedException
 import com.rafaelfo.labelfollower.usecases.error.UpstreamErrorException
@@ -53,6 +54,7 @@ class ProblemDetailsAdviceTest : DescribeSpec({
                 Triple("upstream_invalid_payload", 502, "Upstream Invalid Payload"),
                 Triple("partial_failure", 502, "Partial Failure"),
                 Triple("soundeo_unavailable", 502, "Soundeo Unavailable"),
+                Triple("soundeo_not_configured", 409, "Soundeo Not Configured"),
             )
 
             for ((code, status, title) in expected) {
@@ -229,6 +231,7 @@ private class AdviceTestController {
         "upstream_invalid_payload" -> UpstreamInvalidPayloadException()
         "partial_failure" -> PartialFailureException(emptyList())
         "soundeo_unavailable" -> SoundeoUnavailableException()
+        "soundeo_not_configured" -> SoundeoNotConfiguredException()
         else -> IllegalStateException("secret-internal-message")
     }
 

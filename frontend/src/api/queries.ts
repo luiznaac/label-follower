@@ -17,6 +17,7 @@ export const keys = {
   candidatesAll: ["label", "candidates"] as const,
   soundeoConfig: ["soundeo", "config"] as const,
   soundeoPlaylist: (playlistId: string) => ["soundeo", "playlist", playlistId] as const,
+  soundeoLatestRun: ["soundeo", "run", "latest"] as const,
 };
 
 export function useTrack(rawIsrc: string) {
@@ -144,6 +145,26 @@ export function useSaveSoundeoConfig() {
     mutationFn: (body: SaveSoundeoConfigRequest) => api.saveSoundeoConfig(body),
     onSuccess: (data) => {
       qc.setQueryData(keys.soundeoConfig, data);
+    },
+  });
+}
+
+/** GET /soundeo/run/latest — the persisted latest run result shown on load. */
+export function useSoundeoLatestRun() {
+  return useQuery({
+    queryKey: keys.soundeoLatestRun,
+    queryFn: () => api.getLatestSoundeoRun(),
+  });
+}
+
+/** POST /soundeo/run — runs the synchronous check and updates the latest-run cache. */
+export function useRunSoundeoCheck() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.runSoundeoCheck(),
+    onSuccess: (data) => {
+      qc.setQueryData(keys.soundeoLatestRun, { run: data });
+      return qc.invalidateQueries({ queryKey: keys.soundeoConfig });
     },
   });
 }

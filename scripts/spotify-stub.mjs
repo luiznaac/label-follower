@@ -12,6 +12,7 @@
 //   GET  /v1/artists/{id}/albums  Get Artist's Albums, paged
 //   POST /v1/me/playlists    create a playlist
 //   POST /v1/playlists/{id}/items  add items to a playlist
+//   DELETE /v1/playlists/{id}/items  remove items from a playlist
 //   GET  /v1/playlists/{id}/items  read a playlist's items
 //   GET  /v1/playlists/{id}  read a playlist's name and track count
 //   GET  /_stub/playlists    the playlists built this run, for acceptance evidence
@@ -58,7 +59,15 @@ const ALBUM_IDS_MAX = 20;
 const TRACK_IDS_MAX = 100;
 
 const DEFAULT_PLAYLISTS = [
-  { id: "4pX2kL9sQe7mN1vT8wYb3C", name: "pick", trackCount: 132 },
+  {
+    id: "4pX2kL9sQe7mN1vT8wYb3C",
+    name: "pick",
+    trackCount: 132,
+    tracks: [
+      { id: "fixture-soundeo", name: "One Night", artists: ["Technogen"] },
+      { id: "fixture-outside", name: "Missing Song", artists: ["Other Artist"] },
+    ],
+  },
   { id: "7rB5nM3dF6hJ2kP9xQwZ4e", name: "in soundeo", trackCount: 57 },
   { id: "2sW8cV4gT1yH6uJ3zXaN7m", name: "not in soundeo", trackCount: 75 },
 ];
@@ -421,7 +430,7 @@ function matchPlaylistCreate(method, pathname) {
 }
 
 function matchPlaylistItems(method, pathname) {
-  if (method !== "GET" && method !== "POST") return null;
+  if (method !== "GET" && method !== "POST" && method !== "DELETE") return null;
   const match = /^\/v1\/playlists\/([^/]+)\/items$/.exec(pathname);
   return match ? { playlistId: match[1] } : null;
 }
@@ -476,6 +485,21 @@ export function createStub({
 } = {}) {
   const data = normalizeCatalog(catalog);
   const playlists = [];
+  const fixturePlaylists = new Map(
+    playlistFixtures.map((fixture) => [
+      fixture.id,
+      {
+        id: fixture.id,
+        name: fixture.name,
+        uris: (fixture.tracks ?? []).map((track) => `spotify:track:${track.id}`),
+      },
+    ]),
+  );
+  const fixtureTracks = new Map(
+    playlistFixtures.flatMap((fixture) =>
+      (fixture.tracks ?? []).map((track) => [track.id, track]),
+    ),
+  );
   const triggers = normalizeFixtures(fixtures);
   let playlistSequence = 0;
   let exchangeSequence = 0;
@@ -525,9 +549,20 @@ export function createStub({
       const id = trackIdFromUri(uri) ?? uri;
       const track = data.tracksById.get(id);
       const album = track ? findTrackAlbum(id) : null;
-      const payload = track
-        ? { ...trackJson(track, album), uri }
-        : { id, name: id, uri };
+      const fixtureTrack = fixtureTracks.get(id);
+      let payload;
+      if (track) {
+        payload = { ...trackJson(track, album), uri };
+      } else if (fixtureTrack) {
+        payload = {
+          id,
+          name: fixtureTrack.name,
+          artists: (fixtureTrack.artists ?? []).map((name) => ({ name })),
+          uri,
+        };
+      } else {
+        payload = { id, name: id, uri };
+      }
       return { added_at: "1970-01-01T00:00:00Z", track: payload };
     });
     return {
@@ -536,6 +571,10 @@ export function createStub({
       limit: items.length,
       offset: 0,
     };
+  }
+
+  function findPlaylist(playlistId) {
+    return playlists.find((candidate) => candidate.id === playlistId) ?? fixturePlaylists.get(playlistId);
   }
 
   function handleToken({ headers, body }) {
@@ -754,7 +793,7 @@ export function createStub({
     const itemsMatch = matchPlaylistItems(method, pathname);
     if (!itemsMatch) return null;
 
-    const playlist = playlists.find((candidate) => candidate.id === itemsMatch.playlistId);
+    const playlist = findPlaylist(itemsMatch.playlistId);
     if (!playlist) return apiError(404, "Playlist not found");
 
     if (method === "GET") {
@@ -766,6 +805,17 @@ export function createStub({
     }
     const parsed = parseJsonBody(body);
     if (parsed.error) return parsed.error;
+
+    if (method === "DELETE") {
+      const removedIds = new Set(
+        (Array.isArray(parsed.value.items) ? parsed.value.items : [])
+          .map((item) => trackIdFromUri(item?.uri ?? ""))
+          .filter(Boolean),
+      );
+      playlist.uris = playlist.uris.filter((uri) => !removedIds.has(trackIdFromUri(uri)));
+      return json(200, { snapshot_id: `stub-snapshot-${playlist.uris.length}` });
+    }
+
     const uris = Array.isArray(parsed.value.uris) ? parsed.value.uris : [];
 
     const fault = takeFault("playlist_add", {

@@ -37,6 +37,12 @@ class SoundeoGateway(
         }
     }
 
+    override fun ensureAvailable() {
+        synchronized(lock) {
+            if (sessionCookie == null) login()
+        }
+    }
+
     private fun retryAfterSessionLoss(query: String): TrackSearchResult {
         val freshCookie = login()
         val retried = requestSearch(query, freshCookie)

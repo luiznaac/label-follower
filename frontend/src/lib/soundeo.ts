@@ -32,3 +32,19 @@ export function duplicateRoles(
   }
   return result;
 }
+
+const REASON_LABELS: Record<string, string> = {
+  transport_failure: "Falha de conexão com o Soundeo",
+  unparseable_page: "Resposta do Soundeo não pôde ser lida",
+  upstream_status: "Erro no Soundeo",
+  session_lost: "Sessão do Soundeo expirada",
+  upstream_error: "Falha ao mover a faixa",
+  permission_denied: "Sem permissão para mover a faixa",
+  resource_not_found: "Playlist não encontrada",
+  invalid_argument: "Argumento inválido",
+};
+
+export function soundeoReasonLabel(reason: string | null): string {
+  if (reason && reason in REASON_LABELS) return REASON_LABELS[reason];
+  return "Não foi possível verificar a faixa";
+}

@@ -21,6 +21,7 @@ import java.net.http.HttpResponse
 class SoundeoIntegrationTest : StringSpec({
 
     val stub = SpotifyStubExtension.stub
+    val soundeo = SoundeoStubExtension.stub
     val sourceId = "4pX2kL9sQe7mN1vT8wYb3C"
     val inSoundeoId = "7rB5nM3dF6hJ2kP9xQwZ4e"
     val notInSoundeoId = "2sW8cV4gT1yH6uJ3zXaN7m"
@@ -75,6 +76,14 @@ class SoundeoIntegrationTest : StringSpec({
         val save = putConfig(sourceId, inSoundeoId, notInSoundeoId)
         save.statusCode() shouldBe 401
         save.json()["code"].asString() shouldBe "unauthenticated"
+
+        val run = postRun()
+        run.statusCode() shouldBe 401
+        run.json()["code"].asString() shouldBe "unauthenticated"
+
+        val latest = get("/soundeo/run/latest")
+        latest.statusCode() shouldBe 401
+        latest.json()["code"].asString() shouldBe "unauthenticated"
     }
 
     "looks a playlist up live and reports not-found and malformed ids" {
@@ -163,9 +172,159 @@ class SoundeoIntegrationTest : StringSpec({
         reloaded.json()["inSoundeo"].get("trackCount").isNull shouldBe true
         reloaded.json()["notInSoundeo"]["name"].asString() shouldBe "not in soundeo"
     }
+
+    "runs the Soundeo check end to end, moving add-before-remove and collapsing duplicates" {
+        stub.reset(playlists = happyPathPlaylists())
+        soundeo.reset(
+            rowsByQuery = mapOf(
+                "One Night Technogen" to listOf(
+                    StubSoundeoRow("Technogen", "One Night (Original Mix)", "/track/111.html"),
+                ),
+                "Missing Song Other Artist" to emptyList(),
+                "Already There Existing Artist" to listOf(
+                    StubSoundeoRow("Existing Artist", "Already There", "/track/222.html"),
+                ),
+            ),
+        )
+        connectSpotify()
+        putConfig(sourceId, inSoundeoId, notInSoundeoId).statusCode() shouldBe 200
+
+        val response = postRun()
+
+        response.statusCode() shouldBe 200
+        val body = response.json()
+        body["status"].asString() shouldBe "complete"
+        body["counts"]["inSoundeo"].asInt() shouldBe 2
+        body["counts"]["notInSoundeo"].asInt() shouldBe 1
+        body["counts"]["unresolved"].asInt() shouldBe 0
+        val outcomes = body["outcomes"].values().associateBy { it["spotifyId"].asString() }
+        outcomes.size shouldBe 3
+        val matched = outcomes.getValue("track-in")
+        matched["name"].asString() shouldBe "One Night (Extended Mix)"
+        matched["artists"][0].asString() shouldBe "Technogen"
+        matched["outcome"].asString() shouldBe "in_soundeo"
+        matched["soundeoUrl"].asString() shouldBe
+            "${System.getProperty("SOUNDEO_BASE_URI")}/track/111.html"
+        matched.get("reason").isNull shouldBe true
+        outcomes.getValue("track-out")["outcome"].asString() shouldBe "not_in_soundeo"
+        outcomes.getValue("track-existing")["outcome"].asString() shouldBe "in_soundeo"
+
+        stub.playlistUris(sourceId) shouldBe emptyList()
+        stub.playlistUris(inSoundeoId) shouldBe listOf(
+            "spotify:track:track-existing",
+            "spotify:track:track-in",
+        )
+        stub.playlistUris(notInSoundeoId) shouldBe listOf("spotify:track:track-out")
+
+        val latest = get("/soundeo/run/latest")
+        latest.statusCode() shouldBe 200
+        val latestRun = latest.json()["run"]
+        latestRun["id"].asInt() shouldBe body["id"].asInt()
+        latestRun["status"].asString() shouldBe "complete"
+        latestRun["counts"]["inSoundeo"].asInt() shouldBe 2
+        latestRun["outcomes"].size() shouldBe 3
+        latestRun["outcomes"].values().single { it["spotifyId"].asString() == "track-in" }["soundeoUrl"]
+            .asString() shouldBe "${System.getProperty("SOUNDEO_BASE_URI")}/track/111.html"
+    }
+
+    "leaves an unresolved track in the source and returns the latest run board after reload" {
+        stub.reset(playlists = unresolvedPlaylists())
+        soundeo.reset(
+            rowsByQuery = mapOf("Missing Song Other Artist" to emptyList()),
+            unparseableQueries = setOf("Broken Lookup Broken Artist"),
+        )
+        connectSpotify()
+        putConfig(sourceId, inSoundeoId, notInSoundeoId).statusCode() shouldBe 200
+
+        val response = postRun()
+
+        response.statusCode() shouldBe 200
+        val body = response.json()
+        body["counts"]["unresolved"].asInt() shouldBe 1
+        body["counts"]["notInSoundeo"].asInt() shouldBe 1
+        val unresolved = body["outcomes"].values()
+            .single { it["spotifyId"].asString() == "track-unresolved" }
+        unresolved["outcome"].asString() shouldBe "unresolved"
+        unresolved["reason"].asString() shouldBe "unparseable_page"
+        unresolved.get("soundeoUrl").isNull shouldBe true
+        stub.playlistUris(sourceId) shouldBe listOf("spotify:track:track-unresolved")
+        stub.playlistUris(notInSoundeoId) shouldBe listOf("spotify:track:track-out")
+
+        val latest = get("/soundeo/run/latest")
+        latest.statusCode() shouldBe 200
+        latest.json()["run"]["counts"]["unresolved"].asInt() shouldBe 1
+    }
+
+    "rejects a run when unconfigured or while a live run claim is in flight" {
+        stub.reset(playlists = happyPathPlaylists())
+        soundeo.reset()
+        connectSpotify()
+
+        val unconfigured = postRun()
+
+        unconfigured.statusCode() shouldBe 409
+        unconfigured.contentType() shouldStartWith "application/problem+json"
+        unconfigured.json()["code"].asString() shouldBe "soundeo_not_configured"
+
+        putConfig(sourceId, inSoundeoId, notInSoundeoId).statusCode() shouldBe 200
+        getBean<SoundeoCheckStore>().createRun()
+
+        val conflict = postRun()
+
+        conflict.statusCode() shouldBe 409
+        conflict.json()["code"].asString() shouldBe "conflict"
+        stub.playlistUris(sourceId).size shouldBe 4
+        soundeo.searches().isEmpty() shouldBe true
+    }
 })
 
+private fun happyPathPlaylists(): Map<String, StubPlaylist> = mapOf(
+    "4pX2kL9sQe7mN1vT8wYb3C" to StubPlaylist(
+        id = "4pX2kL9sQe7mN1vT8wYb3C",
+        name = "pick",
+        trackCount = 5,
+        tracks = listOf(
+            StubPlaylistTrack("track-in", "One Night (Extended Mix)", listOf("Technogen")),
+            StubPlaylistTrack("track-in", "One Night (Extended Mix)", listOf("Technogen")),
+            StubPlaylistTrack("track-out", "Missing Song", listOf("Other Artist")),
+            StubPlaylistTrack("track-existing", "Already There", listOf("Existing Artist")),
+        ),
+    ),
+    "7rB5nM3dF6hJ2kP9xQwZ4e" to StubPlaylist(
+        id = "7rB5nM3dF6hJ2kP9xQwZ4e",
+        name = "in soundeo",
+        trackCount = 1,
+        tracks = listOf(StubPlaylistTrack("track-existing", "Already There", listOf("Existing Artist"))),
+    ),
+    "2sW8cV4gT1yH6uJ3zXaN7m" to StubPlaylist(
+        id = "2sW8cV4gT1yH6uJ3zXaN7m",
+        name = "not in soundeo",
+        trackCount = 0,
+    ),
+)
+
+private fun unresolvedPlaylists(): Map<String, StubPlaylist> = mapOf(
+    "4pX2kL9sQe7mN1vT8wYb3C" to StubPlaylist(
+        id = "4pX2kL9sQe7mN1vT8wYb3C",
+        name = "pick",
+        trackCount = 2,
+        tracks = listOf(
+            StubPlaylistTrack("track-unresolved", "Broken Lookup", listOf("Broken Artist")),
+            StubPlaylistTrack("track-out", "Missing Song", listOf("Other Artist")),
+        ),
+    ),
+    "7rB5nM3dF6hJ2kP9xQwZ4e" to StubPlaylist("7rB5nM3dF6hJ2kP9xQwZ4e", "in soundeo", 0),
+    "2sW8cV4gT1yH6uJ3zXaN7m" to StubPlaylist("2sW8cV4gT1yH6uJ3zXaN7m", "not in soundeo", 0),
+)
+
 private fun baseUrl(): String = "http://localhost:${System.getProperty("server.port")}"
+
+private fun postRun(): HttpResponse<String> = HttpClient.newHttpClient().send(
+    HttpRequest.newBuilder(URI.create("${baseUrl()}/soundeo/run"))
+        .POST(HttpRequest.BodyPublishers.noBody())
+        .build(),
+    HttpResponse.BodyHandlers.ofString(),
+)
 
 private fun get(path: String): HttpResponse<String> = HttpClient.newHttpClient().send(
     HttpRequest.newBuilder(URI.create("${baseUrl()}$path")).GET().build(),

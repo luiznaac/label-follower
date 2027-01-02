@@ -13,7 +13,9 @@ import type {
   RejectCandidateResponse,
   SaveSoundeoConfigRequest,
   SoundeoConfigResponse,
+  SoundeoLatestRunResponse,
   SoundeoPlaylistResponse,
+  SoundeoRunResponse,
   SpotifyStatusResponse,
   TrackLookupResponse,
 } from "./types.ts";
@@ -134,5 +136,15 @@ export const api = {
       method: "PUT",
       body: JSON.stringify(body),
     });
+  },
+
+  /** POST /soundeo/run — synchronous one-pass check; may run for a long time. */
+  runSoundeoCheck(): Promise<SoundeoRunResponse> {
+    return request("/soundeo/run", { method: "POST" });
+  },
+
+  /** GET /soundeo/run/latest — the persisted latest run result (or null). */
+  getLatestSoundeoRun(): Promise<SoundeoLatestRunResponse> {
+    return request("/soundeo/run/latest");
   },
 };

@@ -2,12 +2,20 @@ import type { UseQueryResult } from "@tanstack/react-query";
 import { useState } from "react";
 import { ApiError } from "../api/client.ts";
 import {
+  useRunSoundeoCheck,
   useSaveSoundeoConfig,
   useSoundeoConfig,
+  useSoundeoLatestRun,
   useSoundeoPlaylist,
   useSpotifyStatus,
 } from "../api/queries.ts";
-import type { PlaylistRef, SoundeoConfigResponse, SoundeoPlaylistResponse } from "../api/types.ts";
+import type {
+  PlaylistRef,
+  SoundeoConfigResponse,
+  SoundeoPlaylistResponse,
+  SoundeoRunResponse,
+  SoundeoTrackOutcome,
+} from "../api/types.ts";
 import { SpotifyConnectButton } from "../components/SpotifyConnectButton.tsx";
 import {
   duplicateRoles,
@@ -15,6 +23,7 @@ import {
   ROLE_LABELS,
   SOUNDEO_ROLES,
   type SoundeoRole,
+  soundeoReasonLabel,
 } from "../lib/soundeo.ts";
 
 type Draft = Record<SoundeoRole, string>;
@@ -253,8 +262,159 @@ function SoundeoConfigModal({
   );
 }
 
+function UnresolvedTray({ outcomes }: { outcomes: SoundeoTrackOutcome[] }) {
+  return (
+    <section
+      data-testid="soundeo-unresolved-tray"
+      className="rounded-lg border border-amber-500/30 bg-amber-500/5 px-4 py-3"
+    >
+      <div className="flex items-center gap-2">
+        <h2 className="text-sm font-semibold text-amber-300">Não verificadas</h2>
+        <span data-testid="soundeo-tray-count" className="text-xs text-amber-300">
+          {outcomes.length}
+        </span>
+      </div>
+      {outcomes.length === 0 ? (
+        <p className="mt-1 text-xs text-neutral-500">Nenhuma faixa pendente.</p>
+      ) : (
+        <ul className="mt-2 space-y-1">
+          {outcomes.map((track) => (
+            <li
+              key={track.spotifyId}
+              data-testid="soundeo-unresolved-row"
+              className="flex flex-wrap items-baseline gap-x-2 text-sm"
+            >
+              <span className="font-medium text-neutral-100">{track.name}</span>
+              <span className="text-xs text-neutral-400">{track.artists.join(", ")}</span>
+              <span className="text-xs text-amber-400">{soundeoReasonLabel(track.reason)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function ResultColumn({
+  title,
+  tone,
+  outcomes,
+  count,
+  testid,
+  countTestid,
+  rowTestid,
+  linkPills,
+}: {
+  title: string;
+  tone: string;
+  outcomes: SoundeoTrackOutcome[];
+  count: number;
+  testid: string;
+  countTestid: string;
+  rowTestid: string;
+  linkPills: boolean;
+}) {
+  return (
+    <section
+      data-testid={testid}
+      className="rounded-lg border border-surface-800 bg-surface-850 p-4"
+    >
+      <header className="flex items-center justify-between gap-2">
+        <h2 className={`text-sm font-semibold ${tone}`}>{title}</h2>
+        <span data-testid={countTestid} className="text-xs text-neutral-400">
+          {count} faixas
+        </span>
+      </header>
+      <ul className="mt-3 space-y-2">
+        {outcomes.map((track) => (
+          <li
+            key={track.spotifyId}
+            data-testid={rowTestid}
+            className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-surface-800 bg-surface-900 px-3 py-2 text-sm"
+          >
+            <div className="min-w-0">
+              <p className="truncate font-medium text-neutral-100">{track.name}</p>
+              <p className="truncate text-xs text-neutral-400">{track.artists.join(", ")}</p>
+            </div>
+            {linkPills && track.soundeoUrl && (
+              <a
+                href={track.soundeoUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="rounded-full border border-brand-500/50 bg-brand-500/10 px-2.5 py-0.5 text-xs font-medium text-brand-300 hover:bg-brand-500/20"
+              >
+                Abrir no Soundeo
+              </a>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function ResultBoard({ run }: { run: SoundeoRunResponse }) {
+  const inSoundeo = run.outcomes.filter((track) => track.outcome === "in_soundeo");
+  const notInSoundeo = run.outcomes.filter((track) => track.outcome === "not_in_soundeo");
+  const unresolved = run.outcomes.filter((track) => track.outcome === "unresolved");
+
+  return (
+    <div data-testid="soundeo-result-board" className="space-y-4">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+        <h2 className="text-base font-semibold text-neutral-100">Resultado da triagem</h2>
+        <span data-testid="soundeo-count-in" className="text-brand-400">
+          {run.counts.inSoundeo} no Soundeo
+        </span>
+        <span data-testid="soundeo-count-out" className="text-neutral-300">
+          {run.counts.notInSoundeo} fora do Soundeo
+        </span>
+        <span data-testid="soundeo-count-unresolved" className="text-amber-300">
+          {run.counts.unresolved} não verificadas
+        </span>
+      </div>
+
+      <UnresolvedTray outcomes={unresolved} />
+
+      <div className="grid gap-4 md:grid-cols-2">
+        <ResultColumn
+          title="No Soundeo"
+          tone="text-brand-400"
+          outcomes={inSoundeo}
+          count={run.counts.inSoundeo}
+          testid="soundeo-column-in"
+          countTestid="soundeo-column-count-in"
+          rowTestid="soundeo-in-row"
+          linkPills
+        />
+        <ResultColumn
+          title="Fora do Soundeo"
+          tone="text-neutral-200"
+          outcomes={notInSoundeo}
+          count={run.counts.notInSoundeo}
+          testid="soundeo-column-out"
+          countTestid="soundeo-column-count-out"
+          rowTestid="soundeo-out-row"
+          linkPills={false}
+        />
+      </div>
+    </div>
+  );
+}
+
+function runErrorMessage(error: unknown): string {
+  const code = error instanceof ApiError ? error.code : null;
+  if (code === "conflict") return "Já existe uma triagem em andamento.";
+  if (code === "soundeo_not_configured") return "Configure as playlists antes de rodar a triagem.";
+  if (code === "soundeo_unavailable") {
+    return "O Soundeo está indisponível ou as credenciais foram rejeitadas.";
+  }
+  return "Falha ao rodar a triagem.";
+}
+
 function SoundeoWorkspace() {
   const config = useSoundeoConfig();
+  const latestRun = useSoundeoLatestRun();
+  const runCheck = useRunSoundeoCheck();
   const [modalOpen, setModalOpen] = useState(false);
   const [savedFlash, setSavedFlash] = useState(false);
 
@@ -272,6 +432,8 @@ function SoundeoWorkspace() {
 
   const data = config.data;
   const configured = data.configured;
+  const currentRun = latestRun.data?.run ?? null;
+  const runErrorCode = runCheck.error instanceof ApiError ? runCheck.error.code : null;
 
   function openModal() {
     setSavedFlash(false);
@@ -320,10 +482,11 @@ function SoundeoWorkspace() {
         <button
           type="button"
           data-testid="soundeo-run-button"
-          disabled={!configured}
+          onClick={() => runCheck.mutate()}
+          disabled={!configured || runCheck.isPending}
           className="rounded-full bg-brand-500 px-5 py-2.5 text-sm font-semibold text-surface-950 transition-colors hover:bg-brand-400 disabled:opacity-50"
         >
-          Rodar triagem
+          {runCheck.isPending ? "Rodando triagem…" : "Rodar triagem"}
         </button>
         {!configured && (
           <button
@@ -335,6 +498,32 @@ function SoundeoWorkspace() {
           </button>
         )}
       </div>
+
+      {runCheck.isError &&
+        (needsReconnect(runErrorCode) ? (
+          <ReconnectPrompt
+            testid="soundeo-run-reconnect"
+            message="Sua conexão com o Spotify precisa ser reconectada para rodar a triagem."
+          />
+        ) : (
+          <p
+            role="alert"
+            data-testid={
+              runErrorCode === "conflict"
+                ? "soundeo-run-conflict"
+                : runErrorCode === "soundeo_not_configured"
+                  ? "soundeo-run-unconfigured"
+                  : runErrorCode === "soundeo_unavailable"
+                    ? "soundeo-run-unavailable"
+                    : "soundeo-run-error"
+            }
+            className="text-sm text-red-400"
+          >
+            {runErrorMessage(runCheck.error)}
+          </p>
+        ))}
+
+      {currentRun && <ResultBoard run={currentRun} />}
 
       {savedFlash && (
         <p data-testid="soundeo-saved" className="text-xs text-brand-400">

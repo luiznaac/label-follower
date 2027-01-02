@@ -8,5 +8,6 @@ object KotestConfig : AbstractProjectConfig() {
         SpringExtension(),
         MySqlContainerExtension,
         SpotifyStubExtension,
+        SoundeoStubExtension,
     )
 }

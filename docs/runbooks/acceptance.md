@@ -1,8 +1,9 @@
 # Acceptance runbook — label-follower
 
 Bootstrap-only runbook for the `self-served-acceptance` runner. It boots MySQL, the in-repo
-Spotify stub, the Spring Boot API and the Vite SPA on this project's port block (`mysql` 8122,
-`api` 8120, `web` 8121; the stub takes 8124), then tears them down. The validation manifest is
+Spotify stub, the in-repo Soundeo stub, the Spring Boot API and the Vite SPA on this project's
+port block (`mysql` 8122, `api` 8120, `web` 8121; the Spotify stub takes 8124, the Soundeo stub
+8125), then tears them down. The validation manifest is
 [`docs/assets/dependency-smoke.json`](../assets/dependency-smoke.json). Assertions live in
 the manifest, never here; the runner owns its browser, so nothing here boots one.
 
@@ -19,6 +20,12 @@ the manifest, never here; the runner owns its browser, so nothing here boots one
 - **Isolated compose project**: every compose command uses `-p label-follower-acceptance` so the
   run never clobbers the developer's default-project MySQL volume. The host port is still 8122,
   so a running dev stack must be stopped first (see "Port contention").
+- **Offline Soundeo**: the API's Soundeo session points at the in-repo Soundeo stub
+  (`scripts/soundeo-stub.mjs`) through `SOUNDEO_BASE_URI`, with the dev-only fixture credentials
+  `dev-soundeo@example.test` / `dev-soundeo-password` supplied as `SOUNDEO_EMAIL` /
+  `SOUNDEO_PASSWORD`. The stub logs in through
+  the login form, sets the `snd` session cookie and answers the fixture search queries with a
+  `tracklist` page.
 - **Offline Spotify**: the API's Spotify endpoints point at the in-repo stub
   (`scripts/spotify-stub.mjs`) through `SPOTIFY_AUTH_URI` and `SPOTIFY_API_URI`, and the SPA's
   consent redirect points at the stub through `VITE_SPOTIFY_AUTHORIZE_URL`. The stub accepts the
@@ -53,7 +60,7 @@ the manifest, never here; the runner owns its browser, so nothing here boots one
   port (strict — a taken port fails instead of auto-incrementing), and
   `VITE_SPOTIFY_REDIRECT_URI` must match the served origin so the stub's redirect lands back on the
   SPA.
-- **Port contention**: ports 8122 / 8120 / 8121 / 8124 must be free — a running `docker compose up`,
+- **Port contention**: ports 8122 / 8120 / 8121 / 8124 / 8125 must be free — a running `docker compose up`,
   `npm run be:run`, `npm run fe:dev`, or another repo's stack holds them. Stops are port-scoped
   (`fuser -k`), so teardown never kills another checkout.
 
@@ -90,6 +97,18 @@ add-items response is held by the stub while tab 2 clicks consolidate and render
 | env   | `SPOTIFY_STUB_PORT=8124`<br>`SPOTIFY_STUB_FIXTURES=[{"fixture":"refresh-invalid-grant","refreshToken":"dev-refresh-token-1"},{"fixture":"refresh-invalid-grant","refreshToken":"dev-refresh-token-3"},{"fixture":"playlist-add-fail","label":"Monstercat","count":2},{"fixture":"playlist-add-hold","label":"Fixture Label Vault","holdMs":12000}]` |
 | cwd   | `.` |
 
+## soundeo-stub
+
+| | |
+|---|---|
+| start | `node scripts/soundeo-stub.mjs` |
+| ready | `curl -fsS http://127.0.0.1:8125/health` |
+| port  | `8125` |
+| stop  | `fuser -k 8125/tcp \|\| true` |
+| build | — |
+| env   | `SOUNDEO_STUB_PORT=8125` |
+| cwd   | `.` |
+
 ## api
 
 | | |
@@ -99,7 +118,7 @@ add-items response is held by the stub while tab 2 clicks consolidate and render
 | port  | `8120` |
 | stop  | `fuser -k 8120/tcp \|\| true` |
 | build | `./gradlew --no-daemon classes` |
-| env   | `MYSQL_HOST=localhost`<br>`MYSQL_PORT=8122`<br>`MYSQL_USER=root`<br>`MYSQL_PASSWORD=`<br>`KTOR_PORT=8120`<br>`TELEMETRY_CONSOLE=true`<br>`SPOTIFY_CLIENT_SECRET=dev-spotify-client-secret`<br>`SPOTIFY_AUTH_URI=http://127.0.0.1:8124/api/token`<br>`SPOTIFY_API_URI=http://127.0.0.1:8124`<br>`CATALOG_WINDOW_ROLLING=P10Y` |
+| env   | `MYSQL_HOST=localhost`<br>`MYSQL_PORT=8122`<br>`MYSQL_USER=root`<br>`MYSQL_PASSWORD=`<br>`KTOR_PORT=8120`<br>`TELEMETRY_CONSOLE=true`<br>`SPOTIFY_CLIENT_SECRET=dev-spotify-client-secret`<br>`SPOTIFY_AUTH_URI=http://127.0.0.1:8124/api/token`<br>`SPOTIFY_API_URI=http://127.0.0.1:8124`<br>`SOUNDEO_EMAIL=dev-soundeo@example.test`<br>`SOUNDEO_PASSWORD=dev-soundeo-password`<br>`SOUNDEO_BASE_URI=http://127.0.0.1:8125`<br>`CATALOG_WINDOW_ROLLING=P10Y` |
 | cwd   | `backend` |
 
 ## web

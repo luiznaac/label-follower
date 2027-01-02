@@ -26,6 +26,9 @@ class SoundeoCheckerTest : DescribeSpec({
         soundeoCheckStore = store,
         userInfoGateway = userInfoGateway,
         authGateway = authGateway,
+        catalogTrackLookup = mockk<CatalogTrackLookup>(),
+        trackSearchGateway = mockk<TrackSearchGateway>(),
+        soundeoCheckTelemetry = mockk<SoundeoCheckTelemetry>(),
     )
 
     val sourceId = "4pX2kL9sQe7mN1vT8wYb3C"

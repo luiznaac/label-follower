@@ -737,3 +737,27 @@ test("the HTTP layer serves the same handler over a real socket", async () => {
     await new Promise((resolve) => server.close(resolve));
   }
 });
+
+test("configured fixture playlists expose seeded items and support removing them", () => {
+  const stub = createStub();
+  const sourceId = "4pX2kL9sQe7mN1vT8wYb3C";
+  const items = call(stub, "GET", `/v1/playlists/${sourceId}/items`, { headers: BEARER });
+  assert.equal(items.status, 200);
+  assert.deepEqual(
+    items.json.items.map((item) => item.track.id),
+    ["fixture-soundeo", "fixture-outside"],
+  );
+  assert.equal(items.json.items[0].track.name, "One Night");
+  assert.deepEqual(items.json.items[0].track.artists, [{ name: "Technogen" }]);
+
+  const removed = call(stub, "DELETE", `/v1/playlists/${sourceId}/items`, {
+    headers: JSON_HEADERS,
+    body: JSON.stringify({ items: [{ uri: "spotify:track:fixture-soundeo" }] }),
+  });
+  assert.equal(removed.status, 200);
+  const after = call(stub, "GET", `/v1/playlists/${sourceId}/items`, { headers: BEARER });
+  assert.deepEqual(
+    after.json.items.map((item) => item.track.id),
+    ["fixture-outside"],
+  );
+});

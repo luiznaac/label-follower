@@ -91,3 +91,11 @@ _Avoid_: input playlist, pick playlist
 **Destination playlist**:
 One of the two Spotify playlists a **Soundeo check** moves tracks into — the in-Soundeo destination or the not-in-Soundeo destination.
 _Avoid_: output playlist, target playlist
+
+**Soundeo check run**:
+One synchronous pass of a **Soundeo check** — claimed, persisted track by track, completed or failed, and read back as the latest run.
+_Avoid_: Soundeo job, Soundeo batch
+
+**Unresolved track**:
+A source track the lookup could not decide or the move could not complete; it stays in the source with a bounded reason.
+_Avoid_: failed track, skipped track

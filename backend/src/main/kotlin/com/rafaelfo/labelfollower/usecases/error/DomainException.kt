@@ -45,3 +45,6 @@ class PartialFailureException(
 
 class SoundeoUnavailableException(cause: Throwable? = null) :
     DomainException(TelemetryAttributes.SOUNDEO_UNAVAILABLE, cause)
+
+class SoundeoNotConfiguredException(cause: Throwable? = null) :
+    DomainException(TelemetryAttributes.SOUNDEO_NOT_CONFIGURED, cause)
