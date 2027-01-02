@@ -2,7 +2,7 @@ import type { RouteObject } from "react-router-dom";
 import { Layout } from "./components/Layout.tsx";
 import { Consolidate } from "./pages/Consolidate.tsx";
 import { Dashboard } from "./pages/Dashboard.tsx";
-import { Explorer } from "./pages/Explorer.tsx";
+import { Follow } from "./pages/Follow.tsx";
 import { LabelCandidates } from "./pages/LabelCandidates.tsx";
 import { Soundeo } from "./pages/Soundeo.tsx";
 import { SpotifyCallback } from "./pages/SpotifyCallback.tsx";
@@ -13,7 +13,7 @@ export const routes: RouteObject[] = [
     element: <Layout />,
     children: [
       { index: true, element: <Dashboard /> },
-      { path: "introspect", element: <Explorer /> },
+      { path: "follow", element: <Follow /> },
       { path: "consolidate", element: <Consolidate /> },
       { path: "candidates", element: <LabelCandidates /> },
       { path: "soundeo", element: <Soundeo /> },

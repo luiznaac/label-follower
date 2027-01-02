@@ -1,15 +1,8 @@
-// Hand-mirrors the label-follower backend DTOs. Keep in sync with
-// backend/src/main/kotlin/com/rafaelfo/labelfollower/models/Track.kt and the JSON
+// Hand-mirrors the label-follower backend DTOs. Keep in sync with the JSON
 // shapes returned by backend/.../api/*Controller.kt — in the SAME commit.
 //
 // The wire shape is camelCase: the Kotlin data class has no @JsonProperty, so
 // Jackson serializes the property names verbatim.
-
-export interface Track {
-  name: string;
-  isrc: string;
-  spotifyId: string;
-}
 
 /** The named consolidation stage a failed label stopped at. */
 export type ConsolidateStage =
@@ -48,15 +41,6 @@ export interface ProblemDetail {
 }
 
 // --- one alias per endpoint -------------------------------------------------
-
-/** GET /track/{isrc} */
-export type TrackLookupResponse = Track;
-
-/** GET /introspect/fromTrack/{isrc} — the label's recent catalogue (Set<Track> -> array). */
-export type LabelCatalogResponse = Track[];
-
-/** POST /introspect/newTracks/{isrc} — new-only; the backend also persists these server-side. */
-export type DiscoverNewTracksResponse = Track[];
 
 /**
  * POST /consolidate — no request body or auth header needed; the backend is permanently

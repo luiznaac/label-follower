@@ -6,18 +6,18 @@ import type {
   ConsolidateOutcome,
   ConsolidateResponse,
   DisconnectSpotifyResponse,
-  DiscoverNewTracksResponse,
   ExchangeCodeRequest,
+  FollowedLabelsResponse,
+  FollowLabelResponse,
   LabelCandidatesResponse,
-  LabelCatalogResponse,
   RejectCandidateResponse,
+  ResolveLabelResponse,
   SaveSoundeoConfigRequest,
   SoundeoConfigResponse,
   SoundeoLatestRunResponse,
   SoundeoPlaylistResponse,
   SoundeoRunResponse,
   SpotifyStatusResponse,
-  TrackLookupResponse,
 } from "./types.ts";
 
 const BASE = (import.meta.env.VITE_API_BASE ?? "/api").replace(/\/$/, "");
@@ -58,19 +58,22 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
-  /** GET /track/{isrc} */
-  getTrack(isrc: string): Promise<TrackLookupResponse> {
-    return request(`/track/${encodeURIComponent(isrc)}`);
+  /** GET /label/resolve?input=... — read-only preview of the track and label signature. */
+  resolveLabel(input: string): Promise<ResolveLabelResponse> {
+    return request(`/label/resolve?input=${encodeURIComponent(input)}`);
   },
 
-  /** GET /introspect/fromTrack/{isrc} — the label's recent catalogue. */
-  getLabelCatalog(isrc: string): Promise<LabelCatalogResponse> {
-    return request(`/introspect/fromTrack/${encodeURIComponent(isrc)}`);
+  /** POST /label/follow — re-resolves the input server-side and follows the label. */
+  followLabel(input: string): Promise<FollowLabelResponse> {
+    return request("/label/follow", {
+      method: "POST",
+      body: JSON.stringify({ input }),
+    });
   },
 
-  /** POST /introspect/newTracks/{isrc} — also persists the new tracks server-side. */
-  discoverNewTracks(isrc: string): Promise<DiscoverNewTracksResponse> {
-    return request(`/introspect/newTracks/${encodeURIComponent(isrc)}`, { method: "POST" });
+  /** GET /label/followed — the followed labels with their recorded track counts. */
+  getFollowedLabels(): Promise<FollowedLabelsResponse> {
+    return request("/label/followed");
   },
 
   /**

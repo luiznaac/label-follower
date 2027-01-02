@@ -23,8 +23,8 @@ export function Layout() {
             <NavLink to="/" end className={linkClass}>
               Painel
             </NavLink>
-            <NavLink to="/introspect" className={linkClass}>
-              Explorar
+            <NavLink to="/follow" className={linkClass}>
+              Seguir
             </NavLink>
             <NavLink to="/consolidate" className={linkClass}>
               Consolidar

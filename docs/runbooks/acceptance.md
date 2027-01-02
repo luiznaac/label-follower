@@ -44,8 +44,9 @@ the manifest, never here; the runner owns its browser, so nothing here boots one
   resume succeeds with no fault left). One `playlist-add-hold` trigger is scoped to
   `Fixture Label Vault` and holds 12 s so a second tab collides with tab 1's in-flight run.
 - **Stub fixture catalog**: besides `Monstercat` and `NCS`, the stub serves `Fixture Label` with a
-  known release (`USFIX2300001`) and an unknown release (`USFIX2300002`), plus the
-  `Fixture Label Vault` release (`USFIX2300003`). Each catalog label carries its own credited
+  known release (`USFIX2300001`) and an unknown release (`USFIX2300002`), the
+  `Fixture Label Vault` release (`USFIX2300003`), and `Follow Fixture` with
+  `USFLW2300001` for the Browser follow journey. Each catalog label carries its own credited
   artist so the persisted artist roster only surfaces that label's own albums.
 - **Migrations + seed**: `./gradlew migrate` applies the Flyway schema before the API boots.
   The API's `ready` probe then applies `docs/assets/seed.sql`, an idempotent fixture
@@ -53,8 +54,10 @@ the manifest, never here; the runner owns its browser, so nothing here boots one
   track as already known for the partial-failure scenario, the Fixture Label known track, and two
   pending candidates for the candidate table. Confirming the first candidate adds the reported
   `Fixture Label Vault` alias, unlocking the fresh Vault release for the two-tab conflict journey;
-  the second candidate is rejected in bulk. The explorer journey uses the separate NCS label, so
-  the journeys do not consume each other's tracks.
+  the second candidate is rejected in bulk. The HTTP follow journey resolves and follows the
+  separate NCS label (signature only; its two catalog tracks stay unrecorded and are delivered on
+  the first consolidation), and the Browser follow journey follows the separate `Follow Fixture`
+  label at the end of the run, so the journeys do not consume each other's tracks.
 - **SPA / API wiring**: the Vite dev server proxies `/api/*` to the API, stripping the prefix
   (`frontend/vite.config.ts`); `VITE_API_TARGET` overrides the target, `FRONTEND_DEV_PORT` the bind
   port (strict — a taken port fails instead of auto-incrementing), and

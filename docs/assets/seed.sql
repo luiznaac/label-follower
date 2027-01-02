@@ -10,8 +10,10 @@
 --     candidates for the candidate table. Confirming the first candidate adds the reported
 --     "Fixture Label Vault" alias, which unlocks the fresh Vault release for the two-tab conflict
 --     journey; the second candidate is rejected in bulk.
---   - The explorer journey uses the separate NCS label, so the journeys do not cannibalise each
---     other.
+--   - The HTTP follow journey follows the separate NCS label (created by the follow endpoint, not
+--     seeded), so the journeys do not cannibalise each other; its tracks stay unrecorded until the
+--     first consolidation delivers them. The Browser follow journey uses the separate Follow
+--     Fixture label at the end of the run.
 
 INSERT INTO label (canonical_name, display_name, created_at)
 SELECT 'monstercat', 'Monstercat', NOW(6) FROM DUAL

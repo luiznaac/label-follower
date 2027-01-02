@@ -26,8 +26,16 @@ const seedText = readFileSync(
 
 const REQUIRED_HTTP_INTENTS = [
   "health-internal",
-  "malformed-isrc-400",
-  "unknown-isrc-404",
+  "follow-malformed-400",
+  "follow-unknown-404",
+  "follow-resolve-ncs",
+  "follow-resolve-ncs-link",
+  "follow-ncs-label",
+  "follow-ncs-refollow",
+  "followed-list",
+  "retired-track-404",
+  "retired-introspect-catalog-404",
+  "retired-introspect-discover-404",
   "consolidate-not-connected-401",
   "connect-spotify-exchange",
   "consolidate-revoked-credential-401",
@@ -39,10 +47,6 @@ const REQUIRED_HTTP_INTENTS = [
 const REQUIRED_BROWSER_INTENTS = [
   "dashboard-title",
   "dashboard-spotify-status",
-  "explorer-open",
-  "explorer-track",
-  "explorer-catalog",
-  "explorer-discover",
   "consolidate-open",
   "consolidate-connect",
   "consolidate-connected",
@@ -56,6 +60,13 @@ const REQUIRED_BROWSER_INTENTS = [
   "label-candidates-confirm",
   "consolidate-conflict-tab",
   "label-candidates-bulk-reject",
+  "follow-open",
+  "follow-fill-input",
+  "follow-resolve",
+  "follow-confirm",
+  "follow-followed-row",
+  "follow-refill",
+  "follow-reresolve",
 ];
 
 const SURFACES = ["HTTP", "Browser", "Terminal"];
@@ -106,7 +117,7 @@ test("the manifest runs HTTP intents in order before the Browser journey", () =>
   assert.deepEqual(
     httpPositions,
     [...httpPositions].sort((a, b) => a - b),
-    "the ten HTTP intents must keep their documented order",
+    "the HTTP intents must keep their documented order",
   );
   const firstBrowser = manifest.intents.findIndex((intent) => intent.surface === "Browser");
   for (const position of httpPositions) {

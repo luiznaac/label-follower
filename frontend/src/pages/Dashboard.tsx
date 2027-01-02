@@ -14,8 +14,7 @@ export function Dashboard() {
         </h1>
         <p className="max-w-prose text-sm text-neutral-400">
           Acompanhe as gravadoras que você segue no Spotify. Parta de uma faixa, descubra qual selo
-          a lançou, veja o catálogo recente e encontre os lançamentos que ainda não estavam
-          registrados — depois monte uma playlist com tudo que é novo.
+          a lançou e siga o selo — depois monte uma playlist com tudo que é novo.
         </p>
       </section>
 
@@ -31,9 +30,9 @@ export function Dashboard() {
 
       <section className="grid gap-3 sm:grid-cols-2">
         <NavCard
-          to="/introspect"
-          title="Explorar"
-          body="Busque uma faixa por ISRC, veja o catálogo recente do selo e descubra faixas novas."
+          to="/follow"
+          title="Seguir"
+          body="Siga uma gravadora a partir de uma faixa: informe um ISRC ou um link do Spotify e confirme o selo."
         />
         <NavCard
           to="/consolidate"

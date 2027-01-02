@@ -19,4 +19,16 @@ describe("Layout", () => {
     const link = screen.getByRole("link", { name: "Soundeo" });
     expect(link.getAttribute("href")).toBe("/soundeo");
   });
+
+  it("exposes the Seguir page in the nav and drops the Explorer entry", () => {
+    render(
+      <MemoryRouter>
+        <Layout />
+      </MemoryRouter>,
+    );
+
+    const link = screen.getByRole("link", { name: "Seguir" });
+    expect(link.getAttribute("href")).toBe("/follow");
+    expect(screen.queryByRole("link", { name: "Explorar" })).toBeNull();
+  });
 });
