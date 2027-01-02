@@ -1,5 +1,20 @@
 import { describe, expect, it } from "vitest";
-import { buildAuthorizeUrl, spotifyAuthorizeUrl, spotifyRedirectUri } from "./spotifyAuth.ts";
+import {
+  buildAuthorizeUrl,
+  SCOPES,
+  spotifyAuthorizeUrl,
+  spotifyRedirectUri,
+} from "./spotifyAuth.ts";
+
+describe("SCOPES", () => {
+  it("requests the playlist read scopes alongside the modify scopes", () => {
+    const requested = SCOPES.split(" ");
+    expect(requested).toContain("playlist-modify-public");
+    expect(requested).toContain("playlist-modify-private");
+    expect(requested).toContain("playlist-read-private");
+    expect(requested).toContain("playlist-read-collaborative");
+  });
+});
 
 describe("buildAuthorizeUrl", () => {
   it("targets the supplied authorize endpoint with the authorization-code request", () => {

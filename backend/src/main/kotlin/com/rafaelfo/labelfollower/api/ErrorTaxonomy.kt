@@ -3,6 +3,7 @@ package com.rafaelfo.labelfollower.api
 import com.rafaelfo.labelfollower.usecases.error.ConflictException
 import com.rafaelfo.labelfollower.usecases.error.DomainException
 import com.rafaelfo.labelfollower.usecases.error.ErrorDetails
+import com.rafaelfo.labelfollower.usecases.error.InsufficientScopeException
 import com.rafaelfo.labelfollower.usecases.error.InvalidArgumentException
 import com.rafaelfo.labelfollower.usecases.error.PartialFailureException
 import com.rafaelfo.labelfollower.usecases.error.PermissionDeniedException
@@ -44,6 +45,12 @@ object ErrorTaxonomy {
             status = HttpStatus.UNAUTHORIZED.value(),
             title = "Unauthenticated",
             detail = ErrorDetails.detailFor(TelemetryAttributes.UNAUTHENTICATED),
+            code = exception.code,
+        )
+        is InsufficientScopeException -> ProblemDescriptor(
+            status = HttpStatus.FORBIDDEN.value(),
+            title = "Insufficient Scope",
+            detail = ErrorDetails.detailFor(TelemetryAttributes.INSUFFICIENT_SCOPE),
             code = exception.code,
         )
         is PermissionDeniedException -> ProblemDescriptor(

@@ -1,7 +1,11 @@
 package com.rafaelfo.labelfollower.integrations.spotify
 
 import com.rafaelfo.labelfollower.models.Label
+import com.rafaelfo.labelfollower.models.PlaylistSummary
 import com.rafaelfo.labelfollower.models.Track
+import com.rafaelfo.labelfollower.usecases.error.PermissionDeniedException
+import com.rafaelfo.labelfollower.usecases.error.ResourceNotFoundException
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.shouldBe
 import io.mockk.every
@@ -59,6 +63,36 @@ class SpotifyUserPlaylistGatewayTest : StringSpec({
             )
         }
         uris.captured["uris"] shouldBe listOf("spotify:track:track-1")
+    }
+
+    "looks up a playlist's live name and track count" {
+        every { spotifyUserAuth.withFreshAccessToken<Any?>(any()) } answers {
+            firstArg<Function1<String, Any?>>().invoke("user-token")
+        }
+        every { spotifyHttpClient.get(any(), any(), any(), any(), any(), any()) } returns
+            jsonResponse("""{"id":"4pX2kL9sQe7mN1vT8wYb3C","name":"pick","tracks":{"total":132}}""")
+
+        val summary = gateway.getPlaylist("4pX2kL9sQe7mN1vT8wYb3C")
+
+        summary shouldBe PlaylistSummary("4pX2kL9sQe7mN1vT8wYb3C", "pick", 132)
+        verify {
+            spotifyHttpClient.get(
+                url = "http://api.example",
+                path = "v1/playlists/4pX2kL9sQe7mN1vT8wYb3C",
+                headers = mapOf("Authorization" to "Bearer user-token"),
+                notFoundIsResourceNotFound = true,
+            )
+        }
+    }
+
+    "maps a forbidden playlist lookup to not found" {
+        every { spotifyUserAuth.withFreshAccessToken<Any?>(any()) } answers {
+            firstArg<Function1<String, Any?>>().invoke("user-token")
+        }
+        every { spotifyHttpClient.get(any(), any(), any(), any(), any(), any()) } throws
+            PermissionDeniedException()
+
+        shouldThrow<ResourceNotFoundException> { gateway.getPlaylist("4pX2kL9sQe7mN1vT8wYb3C") }
     }
 })
 

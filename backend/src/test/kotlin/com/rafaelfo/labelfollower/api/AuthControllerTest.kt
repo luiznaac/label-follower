@@ -16,14 +16,14 @@ import tools.jackson.module.kotlin.KotlinModule
 
 class AuthControllerTest : StringSpec({
 
-    "reports the connected status through the generic auth port" {
-        val gateway = FakeAuthGateway(connected = true)
+    "reports the connected status and read-scope grant through the generic auth port" {
+        val gateway = FakeAuthGateway(connected = true, hasPlaylistReadScopes = true)
         val mockMvc = mockMvc(gateway)
 
         mockMvc.perform(get("/auth/spotify/status"))
             .andExpect(status().isOk)
             .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
-            .andExpect(content().json("""{"connected":true}"""))
+            .andExpect(content().json("""{"connected":true,"hasPlaylistReadScopes":true}"""))
     }
 
     "reports disconnected status through the generic auth port" {
@@ -32,7 +32,16 @@ class AuthControllerTest : StringSpec({
 
         mockMvc.perform(get("/auth/spotify/status"))
             .andExpect(status().isOk)
-            .andExpect(content().json("""{"connected":false}"""))
+            .andExpect(content().json("""{"connected":false,"hasPlaylistReadScopes":false}"""))
+    }
+
+    "reports a connected grant without the playlist read scopes" {
+        val gateway = FakeAuthGateway(connected = true, hasPlaylistReadScopes = false)
+        val mockMvc = mockMvc(gateway)
+
+        mockMvc.perform(get("/auth/spotify/status"))
+            .andExpect(status().isOk)
+            .andExpect(content().json("""{"connected":true,"hasPlaylistReadScopes":false}"""))
     }
 
     "exchanges the authorization code through the generic auth port" {
@@ -60,7 +69,10 @@ class AuthControllerTest : StringSpec({
     }
 })
 
-private class FakeAuthGateway(connected: Boolean) : AuthGateway {
+private class FakeAuthGateway(
+    connected: Boolean,
+    private val hasPlaylistReadScopes: Boolean = connected,
+) : AuthGateway {
     var connected: Boolean = connected
     val connectCalls = mutableListOf<Pair<String, String>>()
     var disconnectCalls: Int = 0
@@ -78,6 +90,8 @@ private class FakeAuthGateway(connected: Boolean) : AuthGateway {
     }
 
     override fun getFreshAccessToken(): String = "token"
+
+    override fun hasPlaylistReadScopes(): Boolean = hasPlaylistReadScopes && connected
 }
 
 private fun mockMvc(gateway: AuthGateway) = MockMvcBuilders

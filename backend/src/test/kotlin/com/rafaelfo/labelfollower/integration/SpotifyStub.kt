@@ -11,6 +11,8 @@ import java.util.concurrent.TimeUnit
 
 data class StubTrack(val id: String, val name: String, val isrc: String)
 
+data class StubPlaylist(val id: String, val name: String, val trackCount: Int)
+
 data class StubAlbum(
     val id: String,
     val name: String,
@@ -48,24 +50,39 @@ data class HoldFault(
 
 private const val TOKEN_PATH = "/api/token"
 private const val HOLD_TIMEOUT_SECONDS = 10L
+private const val DEFAULT_GRANTED_SCOPES =
+    "playlist-modify-public playlist-modify-private " +
+        "playlist-read-private playlist-read-collaborative"
 private val LABEL_QUERY = Regex("""label:\s*"?([^"]+)"?""")
 private val PLAYLIST_ITEMS_PATH = Regex("^/v1/playlists/([^/]+)/items$")
+private val PLAYLIST_PATH = Regex("^/v1/playlists/([^/]+)$")
 private val ARTIST_ALBUMS_PATH = Regex("^/v1/artists/[^/]+/albums$")
 
 class SpotifyStub {
 
     private val lock = Any()
     private var catalog: Map<String, List<StubAlbum>> = emptyMap()
+    private var playlistMetadata: Map<String, StubPlaylist> = emptyMap()
+    private var forbiddenPlaylists: Set<String> = emptySet()
+    private var grantedScopes: String = DEFAULT_GRANTED_SCOPES
     private val playlists = linkedMapOf<String, PlaylistFixture>()
     private val createdIds = mutableListOf<String>()
     private var playlistSequence = 0
     private val faults = mutableListOf<StubFault>()
     private val requestLog = mutableListOf<StubRequest>()
 
-    fun reset(catalog: Map<String, List<StubAlbum>>) {
+    fun reset(
+        catalog: Map<String, List<StubAlbum>> = emptyMap(),
+        playlists: Map<String, StubPlaylist> = emptyMap(),
+        forbiddenPlaylists: Set<String> = emptySet(),
+        grantedScopes: String = DEFAULT_GRANTED_SCOPES,
+    ) {
         synchronized(lock) {
             this.catalog = catalog
-            playlists.clear()
+            this.playlistMetadata = playlists
+            this.forbiddenPlaylists = forbiddenPlaylists
+            this.grantedScopes = grantedScopes
+            this.playlists.clear()
             createdIds.clear()
             playlistSequence = 0
             faults.clear()
@@ -126,6 +143,7 @@ class SpotifyStub {
             method == "POST" && PLAYLIST_ITEMS_PATH.matches(path) ->
                 addItems(playlistIdFrom(path), body)
             method == "GET" && PLAYLIST_ITEMS_PATH.matches(path) -> readItems(playlistIdFrom(path))
+            method == "GET" && PLAYLIST_PATH.matches(path) -> playlistMetadata(path.removePrefix("/v1/playlists/"))
             else -> errorResponse(404, "Not found")
         }
     }
@@ -136,7 +154,7 @@ class SpotifyStub {
             mapOf(
                 "access_token" to "stub-user-token",
                 "token_type" to "Bearer",
-                "scope" to "playlist-modify-public playlist-modify-private",
+                "scope" to grantedScopes,
                 "expires_in" to "3600",
                 "refresh_token" to "stub-refresh-token",
             ),
@@ -146,7 +164,7 @@ class SpotifyStub {
             mapOf(
                 "access_token" to "stub-refreshed-token",
                 "token_type" to "Bearer",
-                "scope" to "playlist-modify-public playlist-modify-private",
+                "scope" to grantedScopes,
                 "expires_in" to "3600",
             ),
         )
@@ -228,6 +246,22 @@ class SpotifyStub {
             playlist.uris += uris
             json(201, mapOf("snapshot_id" to "stub-snapshot"))
         }
+    }
+
+    private fun playlistMetadata(playlistId: String): MockResponse {
+        if (playlistId in forbiddenPlaylists) {
+            return errorResponse(403, "Insufficient client scope")
+        }
+        return playlistMetadata[playlistId]?.let { playlist ->
+            json(
+                200,
+                mapOf(
+                    "id" to playlist.id,
+                    "name" to playlist.name,
+                    "tracks" to mapOf("total" to playlist.trackCount),
+                ),
+            )
+        } ?: errorResponse(404, "Playlist not found: $playlistId")
     }
 
     private fun readItems(playlistId: String): MockResponse {
