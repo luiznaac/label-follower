@@ -18,6 +18,8 @@ object ErrorDetails {
         TelemetryAttributes.PARTIAL_FAILURE -> "Some labels failed to consolidate."
         TelemetryAttributes.SOUNDEO_UNAVAILABLE ->
             "The Soundeo service is unavailable or its credentials were rejected."
+        TelemetryAttributes.SOUNDEO_NOT_CONFIGURED ->
+            "Configure the Soundeo playlists before running a check."
         else -> "The request could not be processed."
     }
 }

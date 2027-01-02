@@ -2,11 +2,19 @@ package com.rafaelfo.labelfollower.api
 
 import com.rafaelfo.labelfollower.models.PlaylistSummary
 import com.rafaelfo.labelfollower.models.SoundeoConfigView
+import com.rafaelfo.labelfollower.models.SoundeoOutcome
 import com.rafaelfo.labelfollower.models.SoundeoPlaylistRef
+import com.rafaelfo.labelfollower.models.SoundeoRunCounts
+import com.rafaelfo.labelfollower.models.SoundeoRunResult
+import com.rafaelfo.labelfollower.models.SoundeoRunStatus
+import com.rafaelfo.labelfollower.models.SoundeoTrackOutcome
 import com.rafaelfo.labelfollower.usecases.SoundeoChecker
+import com.rafaelfo.labelfollower.usecases.error.ConflictException
 import com.rafaelfo.labelfollower.usecases.error.InsufficientScopeException
 import com.rafaelfo.labelfollower.usecases.error.InvalidArgumentException
 import com.rafaelfo.labelfollower.usecases.error.ResourceNotFoundException
+import com.rafaelfo.labelfollower.usecases.error.SoundeoNotConfiguredException
+import com.rafaelfo.labelfollower.usecases.error.SoundeoUnavailableException
 import com.rafaelfo.labelfollower.usecases.error.UnauthenticatedException
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
@@ -20,6 +28,7 @@ import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter
 import org.springframework.http.converter.json.ProblemDetailJacksonMixin
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put
 import org.springframework.test.web.servlet.setup.MockMvcBuilders
 import tools.jackson.databind.json.JsonMapper
@@ -232,6 +241,135 @@ class SoundeoControllerTest : DescribeSpec({
                     .content(saveBody("a", "b", "c")),
             ).andReturn().response
 
+            response.status shouldBe 403
+            harness.mapper.readTree(response.contentAsString)["code"].asString() shouldBe
+                "insufficient_scope"
+        }
+    }
+
+    describe("POST /soundeo/run") {
+
+        it("returns the run counts and per-track outcomes with soundeoUrl on a match") {
+            every { checker.runCheck() } returns SoundeoRunResult(
+                id = 7,
+                status = SoundeoRunStatus.COMPLETE,
+                counts = SoundeoRunCounts(inSoundeo = 1, notInSoundeo = 1, unresolved = 1),
+                outcomes = listOf(
+                    SoundeoTrackOutcome(
+                        spotifyId = "track-in",
+                        name = "One Night",
+                        artists = listOf("Technogen"),
+                        outcome = SoundeoOutcome.IN_SOUNDEO,
+                        soundeoUrl = "https://soundeo.com/track/1.html",
+                        reason = null,
+                    ),
+                    SoundeoTrackOutcome(
+                        spotifyId = "track-out",
+                        name = "Missing",
+                        artists = listOf("Someone"),
+                        outcome = SoundeoOutcome.NOT_IN_SOUNDEO,
+                        soundeoUrl = null,
+                        reason = null,
+                    ),
+                    SoundeoTrackOutcome(
+                        spotifyId = "track-unresolved",
+                        name = "Broken",
+                        artists = listOf("Another"),
+                        outcome = SoundeoOutcome.UNRESOLVED,
+                        soundeoUrl = null,
+                        reason = "unparseable_page",
+                    ),
+                ),
+            )
+
+            val response = harness.mockMvc.perform(post("/soundeo/run"))
+                .andReturn().response
+
+            response.status shouldBe 200
+            val body = harness.mapper.readTree(response.contentAsString)
+            body["id"].asInt() shouldBe 7
+            body["status"].asString() shouldBe "complete"
+            body["counts"]["inSoundeo"].asInt() shouldBe 1
+            body["counts"]["notInSoundeo"].asInt() shouldBe 1
+            body["counts"]["unresolved"].asInt() shouldBe 1
+            body["outcomes"].size() shouldBe 3
+            val matched = body["outcomes"][0]
+            matched["spotifyId"].asString() shouldBe "track-in"
+            matched["name"].asString() shouldBe "One Night"
+            matched["artists"][0].asString() shouldBe "Technogen"
+            matched["outcome"].asString() shouldBe "in_soundeo"
+            matched["soundeoUrl"].asString() shouldBe "https://soundeo.com/track/1.html"
+            matched.get("reason").isNull shouldBe true
+            body["outcomes"][1]["outcome"].asString() shouldBe "not_in_soundeo"
+            body["outcomes"][1].get("soundeoUrl").isNull shouldBe true
+            val unresolved = body["outcomes"][2]
+            unresolved["outcome"].asString() shouldBe "unresolved"
+            unresolved["reason"].asString() shouldBe "unparseable_page"
+        }
+
+        it("returns the bounded failures for conflict, unconfigured, missing scope, auth and Soundeo") {
+            every { checker.runCheck() } throws ConflictException()
+            harness.mockMvc.perform(post("/soundeo/run")).andReturn().response.status shouldBe 409
+
+            every { checker.runCheck() } throws SoundeoNotConfiguredException()
+            val unconfigured = harness.mockMvc.perform(post("/soundeo/run")).andReturn().response
+            unconfigured.status shouldBe 409
+            harness.mapper.readTree(unconfigured.contentAsString)["code"].asString() shouldBe
+                "soundeo_not_configured"
+
+            every { checker.runCheck() } throws InsufficientScopeException()
+            val scope = harness.mockMvc.perform(post("/soundeo/run")).andReturn().response
+            scope.status shouldBe 403
+            harness.mapper.readTree(scope.contentAsString)["code"].asString() shouldBe
+                "insufficient_scope"
+
+            every { checker.runCheck() } throws UnauthenticatedException()
+            harness.mockMvc.perform(post("/soundeo/run")).andReturn().response.status shouldBe 401
+
+            every { checker.runCheck() } throws SoundeoUnavailableException()
+            val unavailable = harness.mockMvc.perform(post("/soundeo/run")).andReturn().response
+            unavailable.status shouldBe 502
+            harness.mapper.readTree(unavailable.contentAsString)["code"].asString() shouldBe
+                "soundeo_unavailable"
+        }
+    }
+
+    describe("GET /soundeo/run/latest") {
+
+        it("returns the latest run wrapper and null run when none exists") {
+            every { checker.latestRun() } returns null
+            val empty = harness.mockMvc.perform(get("/soundeo/run/latest")).andReturn().response
+            empty.status shouldBe 200
+            harness.mapper.readTree(empty.contentAsString).get("run").isNull shouldBe true
+
+            every { checker.latestRun() } returns SoundeoRunResult(
+                id = 3,
+                status = SoundeoRunStatus.COMPLETE,
+                counts = SoundeoRunCounts(inSoundeo = 1, notInSoundeo = 0, unresolved = 0),
+                outcomes = listOf(
+                    SoundeoTrackOutcome(
+                        spotifyId = "track-in",
+                        name = "One Night",
+                        artists = listOf("Technogen"),
+                        outcome = SoundeoOutcome.IN_SOUNDEO,
+                        soundeoUrl = "https://soundeo.com/track/1.html",
+                        reason = null,
+                    ),
+                ),
+            )
+            val response = harness.mockMvc.perform(get("/soundeo/run/latest")).andReturn().response
+            response.status shouldBe 200
+            val run = harness.mapper.readTree(response.contentAsString)["run"]
+            run["id"].asInt() shouldBe 3
+            run["outcomes"][0]["outcome"].asString() shouldBe "in_soundeo"
+        }
+
+        it("returns 401 unauthenticated and 403 insufficient_scope through the boundary") {
+            every { checker.latestRun() } throws UnauthenticatedException()
+            harness.mockMvc.perform(get("/soundeo/run/latest")).andReturn().response.status shouldBe 401
+
+            every { checker.latestRun() } throws InsufficientScopeException()
+            val response = harness.mockMvc.perform(get("/soundeo/run/latest")).andReturn().response
             response.status shouldBe 403
             harness.mapper.readTree(response.contentAsString)["code"].asString() shouldBe
                 "insufficient_scope"

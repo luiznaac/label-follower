@@ -21,10 +21,14 @@ export default defineConfig(({ mode }) => {
       port: Number(env.FRONTEND_DEV_PORT ?? 8123),
       strictPort: true,
       proxy: {
-        // Dev-only: forward API calls to the label-follower backend to dodge CORS.
+        // Dev-only: forward API calls to the label-follower backend to dodge CORS. The
+        // synchronous Soundeo check is paced at ~1 request/s and can exceed the proxy's
+        // 5-minute default, so both proxy timeouts are raised to one hour.
         "/api": {
           target: env.VITE_API_TARGET ?? "http://localhost:8120",
           changeOrigin: true,
+          timeout: 3_600_000,
+          proxyTimeout: 3_600_000,
           rewrite: (p) => p.replace(/^\/api/, ""),
         },
       },

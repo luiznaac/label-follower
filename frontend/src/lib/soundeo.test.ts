@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { duplicateRoles, parsePlaylistId, ROLE_LABELS } from "./soundeo.ts";
+import { duplicateRoles, parsePlaylistId, ROLE_LABELS, soundeoReasonLabel } from "./soundeo.ts";
 
 describe("parsePlaylistId", () => {
   const id = "4pX2kL9sQe7mN1vT8wYb3C";
@@ -54,5 +54,18 @@ describe("role labels", () => {
       inSoundeo: "No Soundeo",
       notInSoundeo: "Fora do Soundeo",
     });
+  });
+});
+
+describe("soundeoReasonLabel", () => {
+  it("maps the bounded reasons to pt-BR labels", () => {
+    expect(soundeoReasonLabel("unparseable_page")).toBe("Resposta do Soundeo não pôde ser lida");
+    expect(soundeoReasonLabel("transport_failure")).toBe("Falha de conexão com o Soundeo");
+    expect(soundeoReasonLabel("upstream_error")).toBe("Falha ao mover a faixa");
+  });
+
+  it("falls back to a generic pt-BR message for unknown or missing reasons", () => {
+    expect(soundeoReasonLabel(null)).toBe("Não foi possível verificar a faixa");
+    expect(soundeoReasonLabel("something_else")).toBe("Não foi possível verificar a faixa");
   });
 });

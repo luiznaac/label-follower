@@ -65,6 +65,26 @@ class RafaHttp(
 
         return request.execute(client, log)
     }
+
+    fun delete(
+        url: String,
+        path: String,
+        headers: Map<String, String>,
+        body: Map<String, Any?>,
+    ): Response {
+        val requestUrl = buildRequestUrl(url, path, emptyMap())
+
+        val request = Request.Builder().run {
+            url(requestUrl)
+            headers.forEach {
+                addHeader(it.key, it.value)
+            }
+            delete(body.toJson().toRequestBody(JSON_MEDIA_TYPE))
+            build()
+        }
+
+        return request.execute(client, log)
+    }
 }
 
 internal fun buildRequestUrl(url: String, path: String, queryParameters: Map<String, String>): HttpUrl {

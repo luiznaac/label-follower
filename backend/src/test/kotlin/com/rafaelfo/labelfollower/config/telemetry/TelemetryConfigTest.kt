@@ -205,6 +205,9 @@ class TelemetryConfigTest : StringSpec({
         MetricCatalog.HTTP_CLIENT_DURATION shouldBe "http.client.request.duration"
         MetricCatalog.SECONDS shouldBe "s"
         MetricCatalog.REQUESTS shouldBe "{request}"
+        MetricCatalog.EVENTS shouldBe "{event}"
+        MetricCatalog.SOUNDEO_TRACKS_CLASSIFIED shouldBe "soundeo.tracks.classified"
+        MetricCatalog.SOUNDEO_TRACK_CLASSIFIED_ATTRIBUTES shouldBe setOf(TelemetryAttributes.SOUNDEO_OUTCOME)
         MetricCatalog.HTTP_DURATION_BUCKETS shouldBe listOf(
             0.005, 0.01, 0.025, 0.05, 0.075, 0.1, 0.25, 0.5, 0.75, 1.0, 2.5, 5.0, 7.5, 10.0,
         )

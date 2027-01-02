@@ -15,7 +15,10 @@ object MetricCatalog {
     const val SECONDS = "s"
     const val REQUESTS = "{request}"
     const val CHECKS = "{check}"
+    const val EVENTS = "{event}"
     const val DIMENSIONLESS = "1"
+    const val SOUNDEO_TRACKS_CLASSIFIED = "soundeo.tracks.classified"
+    val SOUNDEO_TRACK_CLASSIFIED_ATTRIBUTES = setOf(TelemetryAttributes.SOUNDEO_OUTCOME)
 
     val HTTP_DURATION_BUCKETS = listOf(
         0.005,

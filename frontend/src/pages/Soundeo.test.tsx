@@ -4,7 +4,7 @@ import { cleanup, render, screen, waitFor, within } from "@testing-library/react
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../api/client.ts";
-import type { SoundeoConfigResponse } from "../api/types.ts";
+import type { SoundeoConfigResponse, SoundeoRunResponse } from "../api/types.ts";
 import { Soundeo } from "./Soundeo.tsx";
 
 const mocked = vi.hoisted(() => ({
@@ -12,6 +12,8 @@ const mocked = vi.hoisted(() => ({
   getSoundeoConfig: vi.fn(),
   lookupSoundeoPlaylist: vi.fn(),
   saveSoundeoConfig: vi.fn(),
+  getLatestSoundeoRun: vi.fn(),
+  runSoundeoCheck: vi.fn(),
 }));
 
 vi.mock(import("../api/client.ts"), async (importOriginal) => {
@@ -24,6 +26,8 @@ vi.mock(import("../api/client.ts"), async (importOriginal) => {
       getSoundeoConfig: mocked.getSoundeoConfig,
       lookupSoundeoPlaylist: mocked.lookupSoundeoPlaylist,
       saveSoundeoConfig: mocked.saveSoundeoConfig,
+      getLatestSoundeoRun: mocked.getLatestSoundeoRun,
+      runSoundeoCheck: mocked.runSoundeoCheck,
     },
   };
 });
@@ -52,13 +56,40 @@ const configured: SoundeoConfigResponse = {
   notInSoundeo: { id: notInSoundeoId, name: "not in soundeo", trackCount: 75 },
 };
 
+const completedRun: SoundeoRunResponse = {
+  id: 11,
+  status: "complete",
+  counts: { inSoundeo: 1, notInSoundeo: 1, unresolved: 0 },
+  outcomes: [
+    {
+      spotifyId: "track-in",
+      name: "One Night",
+      artists: ["Technogen"],
+      outcome: "in_soundeo",
+      soundeoUrl: "https://soundeo.example/track/1.html",
+      reason: null,
+    },
+    {
+      spotifyId: "track-out",
+      name: "Missing Song",
+      artists: ["Other Artist"],
+      outcome: "not_in_soundeo",
+      soundeoUrl: null,
+      reason: null,
+    },
+  ],
+};
+
 beforeEach(() => {
   mocked.getSpotifyStatus.mockReset();
   mocked.getSoundeoConfig.mockReset();
   mocked.lookupSoundeoPlaylist.mockReset();
   mocked.saveSoundeoConfig.mockReset();
+  mocked.getLatestSoundeoRun.mockReset();
+  mocked.runSoundeoCheck.mockReset();
   mocked.getSpotifyStatus.mockResolvedValue({ connected: true, hasPlaylistReadScopes: true });
   mocked.getSoundeoConfig.mockResolvedValue(unconfigured);
+  mocked.getLatestSoundeoRun.mockResolvedValue({ run: null });
   mocked.lookupSoundeoPlaylist.mockImplementation(async (id: string) => {
     const entry = directory[id];
     if (!entry)
@@ -281,5 +312,138 @@ describe("Soundeo page", () => {
     await user.click(screen.getByRole("button", { name: "Configurar playlists" }));
     const reopened = await screen.findByRole("dialog");
     expect((within(reopened).getByLabelText("Origem") as HTMLInputElement).value).toBe(sourceId);
+  });
+
+  it("shows the latest persisted board on load with columns, counts and Soundeo link pills", async () => {
+    mocked.getSoundeoConfig.mockResolvedValue(configured);
+    mocked.getLatestSoundeoRun.mockResolvedValue({ run: completedRun });
+
+    renderPage();
+
+    const board = await screen.findByTestId("soundeo-result-board");
+    expect(within(board).getByText("No Soundeo")).toBeTruthy();
+    expect(within(board).getByText("Fora do Soundeo")).toBeTruthy();
+    expect(within(board).getByTestId("soundeo-count-in").textContent).toContain("1 no Soundeo");
+    expect(within(board).getByTestId("soundeo-count-out").textContent).toContain(
+      "1 fora do Soundeo",
+    );
+    expect(within(board).getByTestId("soundeo-count-unresolved").textContent).toContain(
+      "0 não verificadas",
+    );
+
+    const inRow = within(board).getByTestId("soundeo-in-row");
+    expect(within(inRow).getByText("One Night")).toBeTruthy();
+    expect(within(inRow).getByText("Technogen")).toBeTruthy();
+    const link = within(inRow).getByRole("link", { name: "Abrir no Soundeo" });
+    expect(link.getAttribute("href")).toBe("https://soundeo.example/track/1.html");
+
+    const outRow = within(board).getByTestId("soundeo-out-row");
+    expect(within(outRow).getByText("Missing Song")).toBeTruthy();
+    expect(within(outRow).queryByRole("link")).toBeNull();
+
+    const tray = within(board).getByTestId("soundeo-unresolved-tray");
+    expect(within(tray).getByText("Nenhuma faixa pendente.")).toBeTruthy();
+    expect(within(tray).getByTestId("soundeo-tray-count").textContent).toBe("0");
+  });
+
+  it("shows an unresolved track with its reason in the amber tray", async () => {
+    mocked.getSoundeoConfig.mockResolvedValue(configured);
+    mocked.getLatestSoundeoRun.mockResolvedValue({
+      run: {
+        ...completedRun,
+        counts: { inSoundeo: 1, notInSoundeo: 1, unresolved: 1 },
+        outcomes: [
+          ...completedRun.outcomes,
+          {
+            spotifyId: "track-unresolved",
+            name: "Broken Lookup",
+            artists: ["Broken Artist"],
+            outcome: "unresolved",
+            soundeoUrl: null,
+            reason: "unparseable_page",
+          },
+        ],
+      },
+    });
+
+    renderPage();
+
+    const tray = await screen.findByTestId("soundeo-unresolved-tray");
+    const row = within(tray).getByTestId("soundeo-unresolved-row");
+    expect(within(row).getByText("Broken Lookup")).toBeTruthy();
+    expect(within(row).getByText("Resposta do Soundeo não pôde ser lida")).toBeTruthy();
+    expect(within(tray).getByTestId("soundeo-tray-count").textContent).toBe("1");
+    expect(screen.getByTestId("soundeo-count-unresolved").textContent).toContain(
+      "1 não verificadas",
+    );
+  });
+
+  it("shows a busy run button while the synchronous check executes and renders the board on completion", async () => {
+    mocked.getSoundeoConfig.mockResolvedValue(configured);
+    let resolveRun: (value: SoundeoRunResponse) => void = () => {};
+    mocked.runSoundeoCheck.mockImplementationOnce(
+      () =>
+        new Promise<SoundeoRunResponse>((resolve) => {
+          resolveRun = resolve;
+        }),
+    );
+
+    renderPage();
+    const user = userEvent.setup();
+    const button = (await screen.findByTestId("soundeo-run-button")) as HTMLButtonElement;
+    await waitFor(() => expect(button.disabled).toBe(false));
+
+    await user.click(button);
+
+    expect(button.disabled).toBe(true);
+    expect(button.textContent).toBe("Rodando triagem…");
+
+    resolveRun(completedRun);
+
+    expect(await screen.findByTestId("soundeo-result-board")).toBeTruthy();
+    await waitFor(() => {
+      expect(button.disabled).toBe(false);
+      expect(button.textContent).toBe("Rodar triagem");
+    });
+    expect(mocked.runSoundeoCheck).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("soundeo-count-in").textContent).toContain("1 no Soundeo");
+  });
+
+  it("shows the conflict message when a run is already in progress", async () => {
+    mocked.getSoundeoConfig.mockResolvedValue(configured);
+    mocked.runSoundeoCheck.mockRejectedValue(
+      new ApiError(
+        409,
+        "conflict",
+        "The request conflicts with the current state of the resource.",
+      ),
+    );
+
+    renderPage();
+    const user = userEvent.setup();
+    const button = await screen.findByTestId("soundeo-run-button");
+    await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false));
+    await user.click(button);
+
+    const conflict = await screen.findByTestId("soundeo-run-conflict");
+    expect(conflict.textContent).toBe("Já existe uma triagem em andamento.");
+  });
+
+  it("shows the Soundeo unavailable message when the run fails on Soundeo credentials", async () => {
+    mocked.getSoundeoConfig.mockResolvedValue(configured);
+    mocked.runSoundeoCheck.mockRejectedValue(
+      new ApiError(502, "soundeo_unavailable", "The Soundeo service is unavailable."),
+    );
+
+    renderPage();
+    const user = userEvent.setup();
+    const button = await screen.findByTestId("soundeo-run-button");
+    await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false));
+    await user.click(button);
+
+    const unavailable = await screen.findByTestId("soundeo-run-unavailable");
+    expect(unavailable.textContent).toBe(
+      "O Soundeo está indisponível ou as credenciais foram rejeitadas.",
+    );
   });
 });
