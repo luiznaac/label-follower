@@ -2,6 +2,7 @@ package com.rafaelfo.labelfollower.api
 
 import com.rafaelfo.labelfollower.config.telemetry.BoundaryTelemetry
 import com.rafaelfo.labelfollower.usecases.error.DomainException
+import com.rafaelfo.labelfollower.usecases.error.InvalidArgumentException
 import com.rafaelfo.labelfollower.usecases.error.PartialFailureException
 import jakarta.servlet.http.HttpServletRequest
 import org.springframework.http.HttpHeaders
@@ -18,6 +19,7 @@ import java.net.URI
 
 private const val TYPE_ABOUT_BLANK = "about:blank"
 private const val CODE_EXTENSION = "code"
+private const val FIELD_EXTENSION = "field"
 private const val OUTCOMES_EXTENSION = "outcomes"
 
 /**
@@ -36,7 +38,13 @@ class ProblemDetailsAdvice : ResponseEntityExceptionHandler() {
     ): ResponseEntity<Any> {
         request.setAttribute(BoundaryTelemetry.DOMAIN_ERROR_CODE_ATTRIBUTE, exception.code)
         val outcomes = (exception as? PartialFailureException)?.outcomes?.map { it.toResponse() }
-        return problemResponse(ErrorTaxonomy.describe(exception), request.requestURI, outcomes = outcomes)
+        val field = (exception as? InvalidArgumentException)?.field
+        return problemResponse(
+            descriptor = ErrorTaxonomy.describe(exception),
+            path = request.requestURI,
+            outcomes = outcomes,
+            field = field,
+        )
     }
 
     @ExceptionHandler(Exception::class)
@@ -61,6 +69,7 @@ class ProblemDetailsAdvice : ResponseEntityExceptionHandler() {
         path: String,
         headers: HttpHeaders = HttpHeaders(),
         outcomes: List<ConsolidateOutcomeResponse>? = null,
+        field: String? = null,
     ): ResponseEntity<Any> {
         val problem = ProblemDetail.forStatus(descriptor.status).apply {
             type = URI.create(TYPE_ABOUT_BLANK)
@@ -69,6 +78,7 @@ class ProblemDetailsAdvice : ResponseEntityExceptionHandler() {
             instance = URI.create(path.ifBlank { "/" })
             setProperty(CODE_EXTENSION, descriptor.code)
             outcomes?.let { setProperty(OUTCOMES_EXTENSION, it) }
+            field?.let { setProperty(FIELD_EXTENSION, it) }
         }
         val responseHeaders = HttpHeaders().apply { putAll(headers) }
         responseHeaders.contentType = MediaType.APPLICATION_PROBLEM_JSON

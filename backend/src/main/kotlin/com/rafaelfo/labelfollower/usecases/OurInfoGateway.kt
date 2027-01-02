@@ -18,6 +18,10 @@ interface OurInfoGateway {
 
     fun getLabels(): Set<Label>
 
+    fun setLabelPlaylistId(canonicalKey: String, playlistId: String)
+
+    fun clearLabelPlaylistId(canonicalKey: String)
+
     fun recordCandidate(label: Label, evidence: CandidateEvidence): LabelCandidate
 
     fun getCandidates(status: CandidateStatus? = null): List<LabelCandidate>

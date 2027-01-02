@@ -1,0 +1,1 @@
+CREATE TABLE IF NOT EXISTS soundeo_config (id INT AUTO_INCREMENT PRIMARY KEY, source_playlist_id VARCHAR(64) NOT NULL, in_soundeo_playlist_id VARCHAR(64) NOT NULL, not_in_soundeo_playlist_id VARCHAR(64) NOT NULL, created_at DATETIME(6) NOT NULL, updated_at DATETIME(6) NOT NULL);

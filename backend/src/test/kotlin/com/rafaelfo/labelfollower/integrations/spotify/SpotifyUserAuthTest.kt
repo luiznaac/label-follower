@@ -91,6 +91,32 @@ class SpotifyUserAuthTest : StringSpec({
         }
     }
 
+    "reports playlist read scopes only when the stored grant carries both" {
+        store.account = StoredSpotifyAccount(
+            spotifyUserId = "spotify-user-1",
+            refreshToken = "refresh-1",
+            scopes = "playlist-modify-public playlist-read-private playlist-read-collaborative",
+        )
+        auth.hasPlaylistReadScopes() shouldBe true
+
+        store.account = StoredSpotifyAccount(
+            spotifyUserId = "spotify-user-1",
+            refreshToken = "refresh-1",
+            scopes = "playlist-modify-public playlist-read-private",
+        )
+        auth.hasPlaylistReadScopes() shouldBe false
+
+        store.account = StoredSpotifyAccount(
+            spotifyUserId = "spotify-user-1",
+            refreshToken = "refresh-1",
+            scopes = "",
+        )
+        auth.hasPlaylistReadScopes() shouldBe false
+
+        store.account = null
+        auth.hasPlaylistReadScopes() shouldBe false
+    }
+
     "connect rejects a token response without a refresh token" {
         every { spotifyHttpClient.post(any(), any(), any(), any(), any()) } returns
             jsonResponse(tokenJson("access-1", refreshToken = null))

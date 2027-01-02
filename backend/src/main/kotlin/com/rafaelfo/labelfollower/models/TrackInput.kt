@@ -49,7 +49,7 @@ sealed interface TrackInput {
         private fun parseUri(raw: String): URI = try {
             URI(raw)
         } catch (expected: URISyntaxException) {
-            throw InvalidArgumentException(expected)
+            throw InvalidArgumentException(cause = expected)
         }
 
         private fun trackSegment(uri: URI): String {

@@ -12,6 +12,7 @@ import org.jetbrains.exposed.v1.core.SortOrder
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.dao.id.EntityID
 import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.core.isNull
 import org.jetbrains.exposed.v1.core.lessEq
 import org.jetbrains.exposed.v1.core.or
@@ -146,6 +147,21 @@ class PlaylistRunGatewayImpl(
             .where { PlaylistRunTrackTable.run eq EntityID(runId, PlaylistRunTable) }
             .orderBy(PlaylistRunTrackTable.id to SortOrder.ASC)
             .map { it.toTrackModel() }
+    }
+
+    override fun deliveredIsrcs(label: Label): Set<String> = transaction {
+        val labelId = findLabelId(label) ?: return@transaction emptySet()
+        val runIds = PlaylistRunTable.selectAll()
+            .where { PlaylistRunTable.label eq labelId }
+            .map { it[PlaylistRunTable.id] }
+        if (runIds.isEmpty()) {
+            emptySet()
+        } else {
+            PlaylistRunTrackTable.selectAll()
+                .where { (PlaylistRunTrackTable.run inList runIds) and (PlaylistRunTrackTable.added eq true) }
+                .map { it[PlaylistRunTrackTable.isrc] }
+                .toSet()
+        }
     }
 
     private fun findLabelId(label: Label): EntityID<Int>? = LabelTable.selectAll()

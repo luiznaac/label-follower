@@ -101,6 +101,28 @@ class OurInfoGatewayIntegrationTest : StringSpec({
         gateway.getLabelBy("second label")?.aliases shouldBe setOf("Second Label")
     }
 
+    "stores and clears the label playlist id, preserving it across label recordings" {
+        val recorder = getBean<TrackRecorder>()
+        val gateway = getBean<OurInfoGateway>()
+        val label = Label.seed(reportedLabel = "Monstercat")
+        recorder.record(label, emptySet())
+
+        gateway.getLabelBy("Monstercat")?.playlistId shouldBe null
+
+        gateway.setLabelPlaylistId(canonicalKey = label.canonicalName, playlistId = "playlist-1")
+
+        gateway.getLabelBy("Monstercat")?.playlistId shouldBe "playlist-1"
+        gateway.getLabels().single().playlistId shouldBe "playlist-1"
+
+        recorder.record(label, emptySet())
+        gateway.getLabelBy("Monstercat")?.playlistId shouldBe "playlist-1"
+
+        gateway.clearLabelPlaylistId(canonicalKey = label.canonicalName)
+
+        gateway.getLabelBy("Monstercat")?.playlistId shouldBe null
+        gateway.getLabels().single().playlistId shouldBe null
+    }
+
     "records a label with its albums and tracks through real MySQL" {
         val recorder = getBean<TrackRecorder>()
         val gateway = getBean<OurInfoGateway>()

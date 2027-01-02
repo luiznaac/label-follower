@@ -12,7 +12,8 @@
 const CLIENT_ID = import.meta.env.VITE_SPOTIFY_CLIENT_ID ?? "5a5af3ea4d104213872ebff79136fcda";
 const DEFAULT_AUTHORIZE_URL = "https://accounts.spotify.com/authorize";
 
-export const SCOPES = "playlist-modify-public playlist-modify-private";
+export const SCOPES =
+  "playlist-modify-public playlist-modify-private playlist-read-private playlist-read-collaborative";
 
 export function spotifyAuthorizeUrl(): string {
   return import.meta.env.VITE_SPOTIFY_AUTHORIZE_URL ?? DEFAULT_AUTHORIZE_URL;

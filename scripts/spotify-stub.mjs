@@ -13,6 +13,7 @@
 //   POST /v1/me/playlists    create a playlist
 //   POST /v1/playlists/{id}/items  add items to a playlist
 //   GET  /v1/playlists/{id}/items  read a playlist's items
+//   GET  /v1/playlists/{id}  read a playlist's name and track count
 //   GET  /_stub/playlists    the playlists built this run, for acceptance evidence
 //
 // Faults are fixture-driven and baked at startup — there is no runtime control endpoint. Set
@@ -44,7 +45,8 @@ export const DEFAULT_CLIENT_ID = "5a5af3ea4d104213872ebff79136fcda";
 export const DEFAULT_CLIENT_SECRET = "dev-spotify-client-secret";
 export const DEV_USER_ID = "dev-user";
 export const AUTHORIZATION_CODE = "dev-authorization-code";
-export const SCOPE = "playlist-modify-public playlist-modify-private";
+export const SCOPE =
+  "playlist-modify-public playlist-modify-private playlist-read-private playlist-read-collaborative";
 
 const DEFAULT_EXPIRES_IN = 3600;
 const SHORT_LIVED_EXPIRES_IN = 1;
@@ -54,6 +56,12 @@ const SEARCH_MAX_LIMIT = 10;
 const SEARCH_MAX_DEPTH = 1000;
 const ALBUM_IDS_MAX = 20;
 const TRACK_IDS_MAX = 100;
+
+const DEFAULT_PLAYLISTS = [
+  { id: "4pX2kL9sQe7mN1vT8wYb3C", name: "pick", trackCount: 132 },
+  { id: "7rB5nM3dF6hJ2kP9xQwZ4e", name: "in soundeo", trackCount: 57 },
+  { id: "2sW8cV4gT1yH6uJ3zXaN7m", name: "not in soundeo", trackCount: 75 },
+];
 
 const FIXTURE_NAMES = new Set([
   "refresh-invalid-grant",
@@ -418,6 +426,12 @@ function matchPlaylistItems(method, pathname) {
   return match ? { playlistId: match[1] } : null;
 }
 
+function matchPlaylistMetadata(method, pathname) {
+  if (method !== "GET") return null;
+  const match = /^\/v1\/playlists\/([^/]+)$/.exec(pathname);
+  return match ? { playlistId: match[1] } : null;
+}
+
 function trackIdFromUri(uri) {
   if (typeof uri !== "string") return null;
   const match = /^spotify:track:(.+)$/.exec(uri);
@@ -439,6 +453,7 @@ function apiOperation(method, pathname) {
   if (matchPlaylistItems(method, pathname)) {
     return method === "POST" ? "playlist_add" : "playlist_items";
   }
+  if (matchPlaylistMetadata(method, pathname)) return "playlist_metadata";
   return null;
 }
 
@@ -456,6 +471,7 @@ export function createStub({
   clientId = DEFAULT_CLIENT_ID,
   clientSecret = DEFAULT_CLIENT_SECRET,
   catalog = DEFAULT_CATALOG,
+  playlistFixtures = DEFAULT_PLAYLISTS,
   fixtures = [],
 } = {}) {
   const data = normalizeCatalog(catalog);
@@ -719,6 +735,20 @@ export function createStub({
       };
       playlists.push(playlist);
       return json(201, { id: playlist.id, name: playlist.name });
+    }
+
+    const metadataMatch = matchPlaylistMetadata(method, pathname);
+    if (metadataMatch) {
+      const fixture = playlistFixtures.find(
+        (candidate) => candidate.id === metadataMatch.playlistId,
+      );
+      const created = playlists.find((candidate) => candidate.id === metadataMatch.playlistId);
+      if (!fixture && !created) return apiError(404, "Playlist not found");
+      return json(200, {
+        id: metadataMatch.playlistId,
+        name: fixture ? fixture.name : created.name,
+        tracks: { total: fixture ? fixture.trackCount : created.uris.length },
+      });
     }
 
     const itemsMatch = matchPlaylistItems(method, pathname);

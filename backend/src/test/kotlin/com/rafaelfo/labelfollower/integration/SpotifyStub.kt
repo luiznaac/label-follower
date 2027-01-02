@@ -11,6 +11,8 @@ import java.util.concurrent.TimeUnit
 
 data class StubTrack(val id: String, val name: String, val isrc: String)
 
+data class StubPlaylist(val id: String, val name: String, val trackCount: Int)
+
 data class StubAlbum(
     val id: String,
     val name: String,
@@ -48,24 +50,41 @@ data class HoldFault(
 
 private const val TOKEN_PATH = "/api/token"
 private const val HOLD_TIMEOUT_SECONDS = 10L
+private const val DEFAULT_GRANTED_SCOPES =
+    "playlist-modify-public playlist-modify-private " +
+        "playlist-read-private playlist-read-collaborative"
 private val LABEL_QUERY = Regex("""label:\s*"?([^"]+)"?""")
 private val ISRC_QUERY = Regex("""isrc:\s*(\S+)""", RegexOption.IGNORE_CASE)
 private val PLAYLIST_ITEMS_PATH = Regex("^/v1/playlists/([^/]+)/items$")
+private val PLAYLIST_PATH = Regex("^/v1/playlists/([^/]+)$")
 private val ARTIST_ALBUMS_PATH = Regex("^/v1/artists/[^/]+/albums$")
 
 class SpotifyStub {
 
     private val lock = Any()
     private var catalog: Map<String, List<StubAlbum>> = emptyMap()
+    private var playlistMetadata: Map<String, StubPlaylist> = emptyMap()
+    private var forbiddenPlaylists: Set<String> = emptySet()
+    private var grantedScopes: String = DEFAULT_GRANTED_SCOPES
     private val playlists = linkedMapOf<String, PlaylistFixture>()
+    private val createdIds = mutableListOf<String>()
     private var playlistSequence = 0
     private val faults = mutableListOf<StubFault>()
     private val requestLog = mutableListOf<StubRequest>()
 
-    fun reset(catalog: Map<String, List<StubAlbum>>) {
+    fun reset(
+        catalog: Map<String, List<StubAlbum>> = emptyMap(),
+        playlists: Map<String, StubPlaylist> = emptyMap(),
+        forbiddenPlaylists: Set<String> = emptySet(),
+        grantedScopes: String = DEFAULT_GRANTED_SCOPES,
+    ) {
         synchronized(lock) {
             this.catalog = catalog
-            playlists.clear()
+            this.playlistMetadata = playlists
+            this.forbiddenPlaylists = forbiddenPlaylists
+            this.grantedScopes = grantedScopes
+            this.playlists.clear()
+            createdIds.clear()
             playlistSequence = 0
             faults.clear()
             requestLog.clear()
@@ -80,10 +99,22 @@ class SpotifyStub {
 
     fun requests(): List<StubRequest> = synchronized(lock) { requestLog.toList() }
 
-    fun createdPlaylistIds(): List<String> = synchronized(lock) { playlists.keys.toList() }
+    fun createdPlaylistIds(): List<String> = synchronized(lock) { createdIds.toList() }
+
+    fun playlistName(playlistId: String): String? = synchronized(lock) { playlists[playlistId]?.name }
 
     fun playlistUris(playlistId: String): List<String> =
         synchronized(lock) { playlists[playlistId]?.uris?.toList() ?: emptyList() }
+
+    fun addAlbums(label: String, albums: List<StubAlbum>) {
+        synchronized(lock) {
+            catalog = catalog + (label to (catalog[label].orEmpty() + albums))
+        }
+    }
+
+    fun deletePlaylist(playlistId: String) {
+        synchronized(lock) { playlists.remove(playlistId) }
+    }
 
     fun handle(request: RecordedRequest): MockResponse = synchronized(lock) {
         val url = checkNotNull(request.requestUrl)
@@ -114,6 +145,7 @@ class SpotifyStub {
             method == "POST" && PLAYLIST_ITEMS_PATH.matches(path) ->
                 addItems(playlistIdFrom(path), body)
             method == "GET" && PLAYLIST_ITEMS_PATH.matches(path) -> readItems(playlistIdFrom(path))
+            method == "GET" && PLAYLIST_PATH.matches(path) -> playlistMetadata(path.removePrefix("/v1/playlists/"))
             else -> errorResponse(404, "Not found")
         }
     }
@@ -124,7 +156,7 @@ class SpotifyStub {
             mapOf(
                 "access_token" to "stub-user-token",
                 "token_type" to "Bearer",
-                "scope" to "playlist-modify-public playlist-modify-private",
+                "scope" to grantedScopes,
                 "expires_in" to "3600",
                 "refresh_token" to "stub-refresh-token",
             ),
@@ -134,7 +166,7 @@ class SpotifyStub {
             mapOf(
                 "access_token" to "stub-refreshed-token",
                 "token_type" to "Bearer",
-                "scope" to "playlist-modify-public playlist-modify-private",
+                "scope" to grantedScopes,
                 "expires_in" to "3600",
             ),
         )
@@ -213,10 +245,15 @@ class SpotifyStub {
 
     private fun createPlaylist(body: String): MockResponse {
         val name = runCatching { sharedJsonMapper.readTree(body)["name"].asString() }.getOrNull()
-        val label = catalog.keys.firstOrNull { key -> name?.endsWith("-$key") == true }
+        val label = catalog.keys.firstOrNull { key -> name.equals(key, ignoreCase = true) }
         return faulted(StubOperation.PLAYLIST_CREATE, label) {
             val id = "playlist-${++playlistSequence}"
-            playlists[id] = PlaylistFixture(label = label.orEmpty(), uris = mutableListOf())
+            createdIds += id
+            playlists[id] = PlaylistFixture(
+                name = name.orEmpty(),
+                label = label.orEmpty(),
+                uris = mutableListOf(),
+            )
             json(200, mapOf("id" to id))
         }
     }
@@ -230,6 +267,22 @@ class SpotifyStub {
             playlist.uris += uris
             json(201, mapOf("snapshot_id" to "stub-snapshot"))
         }
+    }
+
+    private fun playlistMetadata(playlistId: String): MockResponse {
+        if (playlistId in forbiddenPlaylists) {
+            return errorResponse(403, "Insufficient client scope")
+        }
+        return playlistMetadata[playlistId]?.let { playlist ->
+            json(
+                200,
+                mapOf(
+                    "id" to playlist.id,
+                    "name" to playlist.name,
+                    "tracks" to mapOf("total" to playlist.trackCount),
+                ),
+            )
+        } ?: errorResponse(404, "Playlist not found: $playlistId")
     }
 
     private fun readItems(playlistId: String): MockResponse {
@@ -295,6 +348,7 @@ class SpotifyStub {
 private typealias JsonObject = Map<String, Any?>
 
 private data class PlaylistFixture(
+    val name: String,
     val label: String,
     val uris: MutableList<String>,
 )
