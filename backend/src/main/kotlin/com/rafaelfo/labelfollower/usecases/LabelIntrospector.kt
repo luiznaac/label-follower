@@ -9,6 +9,7 @@ import org.springframework.stereotype.Service
 @Service
 class LabelIntrospector(
     private val ourInfoGateway: OurInfoGateway,
+    private val playlistRunGateway: PlaylistRunGateway,
     private val labelDiscoverer: LabelDiscoverer,
     private val trackRecorder: TrackRecorder,
 ) {
@@ -18,8 +19,8 @@ class LabelIntrospector(
 
     fun discoverNewReleasesFrom(label: Label): NewReleases {
         val acceptedAlbums = labelDiscoverer.discover(label).acceptedAlbums
-        val knownIsrcs = ourInfoGateway.knownTrackIsrcs(label.canonicalName)
-        val newTracks = acceptedAlbums.flatMap { it.tracks }.filterNot { it.isrc in knownIsrcs }.toSet()
+        val deliveredIsrcs = playlistRunGateway.deliveredIsrcs(label)
+        val newTracks = acceptedAlbums.flatMap { it.tracks }.filterNot { it.isrc in deliveredIsrcs }.toSet()
         val newIsrcs = newTracks.map { it.isrc }.toSet()
         val discoveredAlbums = acceptedAlbums.filter { album -> album.tracks.any { it.isrc in newIsrcs } }.toSet()
         return NewReleases(albums = discoveredAlbums, tracks = newTracks)

@@ -146,6 +146,40 @@ class PlaylistRunGatewayIntegrationTest : StringSpec({
         runs.findOpenRun(label) shouldBe null
     }
 
+    "reads delivered ISRCs as the union of added tracks across every run of the label" {
+        val runs = getBean<PlaylistRunGateway>()
+        val label = seedLabel("Monstercat")
+        val otherLabel = seedLabel("NCS")
+        val trackA = Track(name = "Track A", isrc = "USNC10000001", spotifyId = "spot-a")
+        val trackB = Track(name = "Track B", isrc = "USNC10000002", spotifyId = "spot-b")
+        val trackC = Track(name = "Track C", isrc = "USNC10000003", spotifyId = "spot-c")
+        val trackD = Track(name = "Track D", isrc = "USNC10000004", spotifyId = "spot-d")
+
+        val firstRun = runs.createRun(label, "playlist-1")
+        runs.appendTracks(firstRun.id, setOf(trackA, trackB))
+        runs.recordTrackProgress(firstRun.id, trackA.isrc, added = true)
+        runs.markRunComplete(firstRun.id)
+
+        runs.deliveredIsrcs(label) shouldBe setOf(trackA.isrc)
+
+        val failedRun = runs.createRun(label, "playlist-2")
+        runs.appendTracks(failedRun.id, setOf(trackC))
+        runs.markRunFailed(failedRun.id)
+
+        val thirdRun = runs.createRun(label, "playlist-3")
+        runs.appendTracks(thirdRun.id, setOf(trackD))
+        runs.recordTrackProgress(thirdRun.id, trackD.isrc, added = true)
+        runs.markRunComplete(thirdRun.id)
+
+        val otherRun = runs.createRun(otherLabel, "playlist-4")
+        runs.appendTracks(otherRun.id, setOf(trackB))
+        runs.recordTrackProgress(otherRun.id, trackB.isrc, added = true)
+
+        runs.deliveredIsrcs(label) shouldBe setOf(trackA.isrc, trackD.isrc)
+        runs.deliveredIsrcs(otherLabel) shouldBe setOf(trackB.isrc)
+        runs.deliveredIsrcs(Label.seed("Unknown")) shouldBe emptySet()
+    }
+
     "marks runs complete and failed, freeing the label for a new open run" {
         val runs = getBean<PlaylistRunGateway>()
         val label = seedLabel("Monstercat")

@@ -72,6 +72,8 @@ class ConsolidatorTest : StringSpec({
         every { playlistRunGateway.recordTrackProgress(any(), any(), any()) } just Runs
         every { playlistRunGateway.markRunComplete(any()) } just Runs
         every { playlistRunGateway.markRunFailed(any()) } just Runs
+        every { ourInfoGateway.setLabelPlaylistId(any(), any()) } just Runs
+        every { ourInfoGateway.clearLabelPlaylistId(any()) } just Runs
         every { userPlaylistGateway.addTracks(any(), any()) } just Runs
         every { trackRecorder.record(any(), any(), any()) } just Runs
         unitOfWork.reset()
@@ -221,6 +223,7 @@ class ConsolidatorTest : StringSpec({
             labelIntrospector.discoverNewReleasesFrom(labelA)
             userPlaylistGateway.createPlaylist(labelA)
             playlistRunGateway.createRun(labelA, "playlist-1")
+            ourInfoGateway.setLabelPlaylistId(canonicalKey = labelA.canonicalName, playlistId = "playlist-1")
             playlistRunGateway.appendTracks(10, setOf(trackA))
             userPlaylistGateway.addTracks("playlist-1", setOf(trackA))
             playlistRunGateway.recordTrackProgress(10, trackA.isrc, true)
@@ -413,6 +416,281 @@ class ConsolidatorTest : StringSpec({
         }
     }
 
+    "reuses the stored label playlist on a fresh run without creating a new one" {
+        val labelWithPlaylist = labelA.copy(playlistId = "playlist-stored")
+        val storedRun = run(id = 11, playlistId = "playlist-stored")
+        every { ourInfoGateway.getLabels() } returns linkedSetOf(labelWithPlaylist)
+        every { labelIntrospector.discoverNewReleasesFrom(labelWithPlaylist) } returns discoveryA
+        every { playlistRunGateway.createRun(labelWithPlaylist, "playlist-stored") } returns storedRun
+        every { playlistRunGateway.getRunTracks(11) } returns listOf(runTrack(trackA, added = false))
+
+        val outcomes = consolidator.consolidate()
+
+        outcomes shouldBe listOf(
+            ConsolidateOutcome(
+                label = "Label A",
+                status = ConsolidateStatus.SUCCEEDED,
+                newTrackCount = 1,
+                playlistId = "playlist-stored",
+                failedStage = null,
+                error = null,
+            ),
+        )
+        verifyOrder {
+            labelIntrospector.discoverNewReleasesFrom(labelWithPlaylist)
+            playlistRunGateway.createRun(labelWithPlaylist, "playlist-stored")
+            playlistRunGateway.appendTracks(11, setOf(trackA))
+            userPlaylistGateway.addTracks("playlist-stored", setOf(trackA))
+            playlistRunGateway.recordTrackProgress(11, trackA.isrc, true)
+        }
+        verify(exactly = 0) {
+            userPlaylistGateway.createPlaylist(any())
+            ourInfoGateway.setLabelPlaylistId(any(), any())
+            ourInfoGateway.clearLabelPlaylistId(any())
+        }
+    }
+
+    "leaves a stored label playlist untouched when a label has no new tracks" {
+        val labelWithPlaylist = labelA.copy(playlistId = "playlist-stored")
+        every { ourInfoGateway.getLabels() } returns linkedSetOf(labelWithPlaylist)
+        every { labelIntrospector.discoverNewReleasesFrom(labelWithPlaylist) } returns emptyDiscovery
+
+        val outcomes = consolidator.consolidate()
+
+        outcomes shouldBe listOf(
+            ConsolidateOutcome(
+                label = "Label A",
+                status = ConsolidateStatus.NO_NEW_TRACKS,
+                newTrackCount = 0,
+                playlistId = null,
+                failedStage = null,
+                error = null,
+            ),
+        )
+        verify(exactly = 0) {
+            userPlaylistGateway.createPlaylist(any())
+            userPlaylistGateway.readPlaylistTrackIds(any())
+            userPlaylistGateway.addTracks(any(), any())
+            ourInfoGateway.setLabelPlaylistId(any(), any())
+            ourInfoGateway.clearLabelPlaylistId(any())
+            playlistRunGateway.createRun(any(), any())
+        }
+    }
+
+    "resumes an open run against the label playlist from the label record" {
+        val labelWithPlaylist = labelA.copy(playlistId = "playlist-label")
+        val openRun = run(id = 7, playlistId = "playlist-label")
+        val existingRunTrack = runTrack(trackOld, added = true)
+        val discoveredTrack = runTrack(trackNew, added = false)
+        every { ourInfoGateway.getLabels() } returns linkedSetOf(labelWithPlaylist)
+        every { playlistRunGateway.findOpenRun(labelWithPlaylist) } returns openRun
+        every { labelIntrospector.discoverNewReleasesFrom(labelWithPlaylist) } returns NewReleases(
+            albums = setOf(albumNew),
+            tracks = setOf(trackNew),
+        )
+        every { playlistRunGateway.getRunTracks(7) } returnsMany listOf(
+            listOf(existingRunTrack),
+            listOf(existingRunTrack, discoveredTrack),
+        )
+        every { userPlaylistGateway.readPlaylistTrackIds("playlist-label") } returns setOf("spot-old")
+
+        val outcomes = consolidator.consolidate()
+
+        outcomes shouldBe listOf(
+            ConsolidateOutcome(
+                label = "Label A",
+                status = ConsolidateStatus.SUCCEEDED,
+                newTrackCount = 2,
+                playlistId = "playlist-label",
+                failedStage = null,
+                error = null,
+            ),
+        )
+        verifyOrder {
+            userPlaylistGateway.readPlaylistTrackIds("playlist-label")
+            playlistRunGateway.appendTracks(7, setOf(trackNew))
+            userPlaylistGateway.addTracks("playlist-label", setOf(trackNew))
+            playlistRunGateway.recordTrackProgress(7, trackNew.isrc, true)
+        }
+        verify(exactly = 0) {
+            userPlaylistGateway.createPlaylist(any())
+            ourInfoGateway.setLabelPlaylistId(any(), any())
+            ourInfoGateway.clearLabelPlaylistId(any())
+        }
+    }
+
+    "adopts the open run playlist on the label record when resuming without a stored playlist" {
+        val openRun = run(id = 7, playlistId = "playlist-7")
+        val existingRunTrack = runTrack(trackOld, added = true)
+        val discoveredTrack = runTrack(trackNew, added = false)
+        every { ourInfoGateway.getLabels() } returns linkedSetOf(labelA)
+        every { playlistRunGateway.findOpenRun(labelA) } returns openRun
+        every { labelIntrospector.discoverNewReleasesFrom(labelA) } returns NewReleases(
+            albums = setOf(albumNew),
+            tracks = setOf(trackNew),
+        )
+        every { playlistRunGateway.getRunTracks(7) } returnsMany listOf(
+            listOf(existingRunTrack),
+            listOf(existingRunTrack, discoveredTrack),
+        )
+        every { userPlaylistGateway.readPlaylistTrackIds("playlist-7") } returns setOf("spot-old")
+
+        val outcomes = consolidator.consolidate()
+
+        outcomes shouldBe listOf(
+            ConsolidateOutcome(
+                label = "Label A",
+                status = ConsolidateStatus.SUCCEEDED,
+                newTrackCount = 2,
+                playlistId = "playlist-7",
+                failedStage = null,
+                error = null,
+            ),
+        )
+        verify(exactly = 1) {
+            ourInfoGateway.setLabelPlaylistId(
+                canonicalKey = labelA.canonicalName,
+                playlistId = "playlist-7",
+            )
+        }
+    }
+
+    "recreates the label playlist when appending to it during an open run resume returns 404" {
+        val labelWithPlaylist = labelA.copy(playlistId = "playlist-label")
+        val openRun = run(id = 7, playlistId = "playlist-label")
+        val freshRun = run(id = 8, playlistId = "playlist-new")
+        every { ourInfoGateway.getLabels() } returns linkedSetOf(labelWithPlaylist)
+        every { playlistRunGateway.findOpenRun(labelWithPlaylist) } returns openRun
+        every { labelIntrospector.discoverNewReleasesFrom(labelWithPlaylist) } returns NewReleases(
+            albums = setOf(albumNew),
+            tracks = setOf(trackNew),
+        )
+        every { playlistRunGateway.getRunTracks(7) } returnsMany listOf(
+            listOf(runTrack(trackOld, added = true)),
+            listOf(runTrack(trackOld, added = true), runTrack(trackNew, added = false)),
+        )
+        every { userPlaylistGateway.readPlaylistTrackIds("playlist-label") } returns setOf("spot-old")
+        every { userPlaylistGateway.addTracks("playlist-label", setOf(trackNew)) } throws
+            ResourceNotFoundException()
+        every { userPlaylistGateway.createPlaylist(labelWithPlaylist) } returns "playlist-new"
+        every { playlistRunGateway.createRun(labelWithPlaylist, "playlist-new") } returns freshRun
+        every { playlistRunGateway.getRunTracks(8) } returns listOf(runTrack(trackNew, added = false))
+
+        val outcomes = consolidator.consolidate()
+
+        outcomes shouldBe listOf(
+            ConsolidateOutcome(
+                label = "Label A",
+                status = ConsolidateStatus.SUCCEEDED,
+                newTrackCount = 1,
+                playlistId = "playlist-new",
+                failedStage = null,
+                error = null,
+            ),
+        )
+        verifyOrder {
+            playlistRunGateway.markRunFailed(7)
+            ourInfoGateway.clearLabelPlaylistId(labelWithPlaylist.canonicalName)
+            userPlaylistGateway.createPlaylist(labelWithPlaylist)
+            playlistRunGateway.createRun(labelWithPlaylist, "playlist-new")
+            ourInfoGateway.setLabelPlaylistId(
+                canonicalKey = labelWithPlaylist.canonicalName,
+                playlistId = "playlist-new",
+            )
+            playlistRunGateway.appendTracks(8, setOf(trackNew))
+            userPlaylistGateway.addTracks("playlist-new", setOf(trackNew))
+            playlistRunGateway.recordTrackProgress(8, trackNew.isrc, true)
+            playlistRunGateway.markRunComplete(8)
+        }
+        verify(exactly = 0) {
+            playlistRunGateway.appendTracks(8, match { it.any { track -> track == trackOld } })
+            userPlaylistGateway.addTracks("playlist-new", match { it.any { track -> track == trackOld } })
+        }
+    }
+
+    "recreates the label playlist when appending to it on a fresh run returns 404" {
+        val labelWithPlaylist = labelA.copy(playlistId = "playlist-gone")
+        val goneRun = run(id = 12, playlistId = "playlist-gone")
+        val freshRun = run(id = 13, playlistId = "playlist-new")
+        every { ourInfoGateway.getLabels() } returns linkedSetOf(labelWithPlaylist)
+        every { labelIntrospector.discoverNewReleasesFrom(labelWithPlaylist) } returns discoveryA
+        every { playlistRunGateway.createRun(labelWithPlaylist, "playlist-gone") } returns goneRun
+        every { playlistRunGateway.getRunTracks(12) } returns listOf(runTrack(trackA, added = false))
+        every { userPlaylistGateway.addTracks("playlist-gone", setOf(trackA)) } throws ResourceNotFoundException()
+        every { userPlaylistGateway.createPlaylist(labelWithPlaylist) } returns "playlist-new"
+        every { playlistRunGateway.createRun(labelWithPlaylist, "playlist-new") } returns freshRun
+        every { playlistRunGateway.getRunTracks(13) } returns listOf(runTrack(trackA, added = false))
+
+        val outcomes = consolidator.consolidate()
+
+        outcomes shouldBe listOf(
+            ConsolidateOutcome(
+                label = "Label A",
+                status = ConsolidateStatus.SUCCEEDED,
+                newTrackCount = 1,
+                playlistId = "playlist-new",
+                failedStage = null,
+                error = null,
+            ),
+        )
+        verifyOrder {
+            playlistRunGateway.createRun(labelWithPlaylist, "playlist-gone")
+            playlistRunGateway.appendTracks(12, setOf(trackA))
+            userPlaylistGateway.addTracks("playlist-gone", setOf(trackA))
+            playlistRunGateway.markRunFailed(12)
+            ourInfoGateway.clearLabelPlaylistId(labelWithPlaylist.canonicalName)
+            userPlaylistGateway.createPlaylist(labelWithPlaylist)
+            playlistRunGateway.createRun(labelWithPlaylist, "playlist-new")
+            ourInfoGateway.setLabelPlaylistId(
+                canonicalKey = labelWithPlaylist.canonicalName,
+                playlistId = "playlist-new",
+            )
+            playlistRunGateway.appendTracks(13, setOf(trackA))
+            userPlaylistGateway.addTracks("playlist-new", setOf(trackA))
+            playlistRunGateway.recordTrackProgress(13, trackA.isrc, true)
+            playlistRunGateway.markRunComplete(13)
+        }
+    }
+
+    "fails at playlist_add after recreating the label playlist when the fresh append also fails" {
+        val labelWithPlaylist = labelA.copy(playlistId = "playlist-gone")
+        val goneRun = run(id = 12, playlistId = "playlist-gone")
+        val freshRun = run(id = 13, playlistId = "playlist-new")
+        every { ourInfoGateway.getLabels() } returns linkedSetOf(labelWithPlaylist)
+        every { labelIntrospector.discoverNewReleasesFrom(labelWithPlaylist) } returns discoveryA
+        every { playlistRunGateway.createRun(labelWithPlaylist, "playlist-gone") } returns goneRun
+        every { playlistRunGateway.getRunTracks(12) } returns listOf(runTrack(trackA, added = false))
+        every { userPlaylistGateway.addTracks("playlist-gone", setOf(trackA)) } throws ResourceNotFoundException()
+        every { userPlaylistGateway.createPlaylist(labelWithPlaylist) } returns "playlist-new"
+        every { playlistRunGateway.createRun(labelWithPlaylist, "playlist-new") } returns freshRun
+        every { playlistRunGateway.getRunTracks(13) } returns listOf(runTrack(trackA, added = false))
+        every { userPlaylistGateway.addTracks("playlist-new", setOf(trackA)) } throws UpstreamErrorException()
+
+        val outcomes = shouldThrow<PartialFailureException> {
+            consolidator.consolidate()
+        }.outcomes
+
+        outcomes shouldBe listOf(
+            ConsolidateOutcome(
+                label = "Label A",
+                status = ConsolidateStatus.FAILED,
+                newTrackCount = 1,
+                playlistId = "playlist-new",
+                failedStage = ConsolidateStage.PLAYLIST_ADD,
+                error = ConsolidateOutcomeError(
+                    code = TelemetryAttributes.UPSTREAM_ERROR,
+                    detail = "The upstream service failed to respond.",
+                ),
+            ),
+        )
+        verify(exactly = 1) { playlistRunGateway.releaseClaim(13) }
+        verify(exactly = 0) {
+            playlistRunGateway.releaseClaim(12)
+            playlistRunGateway.markRunComplete(13)
+            trackRecorder.record(any(), any(), any())
+        }
+    }
+
     "fails a label at playlist_create without a playlist id" {
         every { ourInfoGateway.getLabels() } returns linkedSetOf(labelA)
         every { labelIntrospector.discoverNewReleasesFrom(labelA) } returns discoveryA
@@ -509,21 +787,21 @@ class ConsolidatorTest : StringSpec({
         }
     }
 
-    "starts a fresh run and playlist in the same request when the resumed playlist is gone" {
-        val openRun = run(id = 7, playlistId = "playlist-7")
+    "recreates the label playlist when resuming finds it gone and adds only newly discovered tracks" {
+        val labelWithPlaylist = labelA.copy(playlistId = "playlist-gone")
+        val openRun = run(id = 7, playlistId = "playlist-gone")
         val newRun = run(id = 8, playlistId = "playlist-new")
-        val mergedTracks = setOf(trackOld, trackNew)
-        every { ourInfoGateway.getLabels() } returns linkedSetOf(labelA)
-        every { playlistRunGateway.findOpenRun(labelA) } returns openRun
-        every { labelIntrospector.discoverNewReleasesFrom(labelA) } returns NewReleases(
+        every { ourInfoGateway.getLabels() } returns linkedSetOf(labelWithPlaylist)
+        every { playlistRunGateway.findOpenRun(labelWithPlaylist) } returns openRun
+        every { labelIntrospector.discoverNewReleasesFrom(labelWithPlaylist) } returns NewReleases(
             albums = setOf(albumNew),
             tracks = setOf(trackNew),
         )
         every { playlistRunGateway.getRunTracks(7) } returns listOf(runTrack(trackOld, added = true))
-        every { userPlaylistGateway.readPlaylistTrackIds("playlist-7") } throws ResourceNotFoundException()
-        every { userPlaylistGateway.createPlaylist(labelA) } returns "playlist-new"
-        every { playlistRunGateway.createRun(labelA, "playlist-new") } returns newRun
-        every { playlistRunGateway.getRunTracks(8) } returns mergedTracks.map { runTrack(it, added = false) }
+        every { userPlaylistGateway.readPlaylistTrackIds("playlist-gone") } throws ResourceNotFoundException()
+        every { userPlaylistGateway.createPlaylist(labelWithPlaylist) } returns "playlist-new"
+        every { playlistRunGateway.createRun(labelWithPlaylist, "playlist-new") } returns newRun
+        every { playlistRunGateway.getRunTracks(8) } returns listOf(runTrack(trackNew, added = false))
 
         val outcomes = consolidator.consolidate()
 
@@ -531,7 +809,7 @@ class ConsolidatorTest : StringSpec({
             ConsolidateOutcome(
                 label = "Label A",
                 status = ConsolidateStatus.SUCCEEDED,
-                newTrackCount = 2,
+                newTrackCount = 1,
                 playlistId = "playlist-new",
                 failedStage = null,
                 error = null,
@@ -539,16 +817,24 @@ class ConsolidatorTest : StringSpec({
         )
         verifyOrder {
             playlistRunGateway.markRunFailed(7)
-            userPlaylistGateway.createPlaylist(labelA)
-            playlistRunGateway.createRun(labelA, "playlist-new")
-            playlistRunGateway.appendTracks(8, mergedTracks)
-            userPlaylistGateway.addTracks("playlist-new", mergedTracks)
-            trackRecorder.record(labelA, setOf(albumNew), mergedTracks)
+            ourInfoGateway.clearLabelPlaylistId(labelWithPlaylist.canonicalName)
+            userPlaylistGateway.createPlaylist(labelWithPlaylist)
+            playlistRunGateway.createRun(labelWithPlaylist, "playlist-new")
+            ourInfoGateway.setLabelPlaylistId(
+                canonicalKey = labelWithPlaylist.canonicalName,
+                playlistId = "playlist-new",
+            )
+            playlistRunGateway.appendTracks(8, setOf(trackNew))
+            userPlaylistGateway.addTracks("playlist-new", setOf(trackNew))
+            playlistRunGateway.recordTrackProgress(8, trackNew.isrc, true)
+            trackRecorder.record(labelWithPlaylist, setOf(albumNew), setOf(trackNew))
             playlistRunGateway.markRunComplete(8)
         }
         verify(exactly = 0) {
             playlistRunGateway.releaseClaim(7)
             playlistRunGateway.releaseClaim(8)
+            playlistRunGateway.appendTracks(any(), match { it.any { track -> track == trackOld } })
+            userPlaylistGateway.addTracks(any(), match { it.any { track -> track == trackOld } })
         }
     }
 

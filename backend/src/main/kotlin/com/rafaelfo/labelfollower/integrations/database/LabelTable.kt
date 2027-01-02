@@ -9,6 +9,7 @@ import org.jetbrains.exposed.v1.javatime.datetime
 object LabelTable : IntIdTable("label") {
     val canonicalName = varchar("canonical_name", 255).uniqueIndex()
     val displayName = varchar("display_name", 255)
+    val spotifyPlaylistId = varchar("spotify_playlist_id", 64).nullable()
     val createdAt = datetime("created_at")
 }
 
@@ -17,6 +18,7 @@ class LabelEntity(id: EntityID<Int>) : IntEntity(id) {
 
     var canonicalName by LabelTable.canonicalName
     var displayName by LabelTable.displayName
+    var spotifyPlaylistId by LabelTable.spotifyPlaylistId
     var createdAt by LabelTable.createdAt
 }
 
