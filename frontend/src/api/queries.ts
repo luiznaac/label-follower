@@ -1,6 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { transitionCandidate } from "../lib/candidates.ts";
-import { isValidIsrc, normalizeIsrc } from "../lib/isrc.ts";
 import { api } from "./client.ts";
 import type {
   CandidateStatus,
@@ -10,8 +9,7 @@ import type {
 } from "./types.ts";
 
 export const keys = {
-  track: (isrc: string) => ["track", isrc] as const,
-  labelCatalog: (isrc: string) => ["introspect", "fromTrack", isrc] as const,
+  followed: ["label", "followed"] as const,
   spotifyStatus: ["auth", "spotify", "status"] as const,
   candidates: (status: CandidateStatus = "pending") => ["label", "candidates", status] as const,
   candidatesAll: ["label", "candidates"] as const,
@@ -20,32 +18,27 @@ export const keys = {
   soundeoLatestRun: ["soundeo", "run", "latest"] as const,
 };
 
-export function useTrack(rawIsrc: string) {
-  const isrc = normalizeIsrc(rawIsrc);
-  return useQuery({
-    queryKey: keys.track(isrc),
-    queryFn: () => api.getTrack(isrc),
-    enabled: isValidIsrc(isrc),
+/** GET /label/resolve?input=... — read-only preview of the track and label signature. */
+export function useResolveLabel() {
+  return useMutation({
+    mutationFn: (input: string) => api.resolveLabel(input),
   });
 }
 
-export function useLabelCatalog(rawIsrc: string) {
-  const isrc = normalizeIsrc(rawIsrc);
-  return useQuery({
-    queryKey: keys.labelCatalog(isrc),
-    queryFn: () => api.getLabelCatalog(isrc),
-    enabled: isValidIsrc(isrc),
-  });
-}
-
-/** POST /introspect/newTracks/{isrc} — a mutation, since it writes on the server. */
-export function useDiscoverNewTracks() {
+/** POST /label/follow — follows the label and refreshes the followed list. */
+export function useFollowLabel() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (rawIsrc: string) => api.discoverNewTracks(normalizeIsrc(rawIsrc)),
-    onSuccess: (_data, rawIsrc) => {
-      qc.invalidateQueries({ queryKey: keys.labelCatalog(normalizeIsrc(rawIsrc)) });
-    },
+    mutationFn: (input: string) => api.followLabel(input),
+    onSuccess: () => qc.invalidateQueries({ queryKey: keys.followed }),
+  });
+}
+
+/** GET /label/followed — the followed labels with their recorded track counts. */
+export function useFollowedLabels() {
+  return useQuery({
+    queryKey: keys.followed,
+    queryFn: () => api.getFollowedLabels(),
   });
 }
 

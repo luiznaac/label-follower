@@ -195,16 +195,6 @@ class LabelDiscovererTest : StringSpec({
         evidence.spotifyTrackId shouldBe "track-1"
         evidence.trackName shouldBe "Surface"
     }
-
-    "filters catalog previews by the strict signature without persisting candidates" {
-        val admitted = album(id = "album-1", reportedLabel = "Monstercat")
-        val other = album(id = "album-2", reportedLabel = "Other Label", ownerKeys = setOf("monstercat"))
-        every { externalInfoGateway.searchAlbums(label, interval) } returns setOf(admitted, other)
-        every { externalInfoGateway.getAlbumsByArtists(label.artistIds, interval) } returns emptySet()
-
-        discoverer.catalogFrom(label) shouldBe setOf(admitted)
-        verify(exactly = 0) { ourInfoGateway.recordCandidate(any(), any()) }
-    }
 })
 
 private fun album(

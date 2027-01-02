@@ -11,17 +11,78 @@
       "expect": { "status": 200 }
     },
     {
-      "id": "malformed-isrc-400",
+      "id": "follow-malformed-400",
       "surface": "HTTP",
-      "intent": "GET http://127.0.0.1:8121/api/track/NOT-AN-ISRC returns 400 with ProblemDetail code invalid_argument",
-      "anchor": { "method": "GET", "path": "/api/track/NOT-AN-ISRC" },
+      "intent": "GET http://127.0.0.1:8121/api/label/resolve?input=not-a-track returns 400 with ProblemDetail code invalid_argument",
+      "anchor": { "method": "GET", "path": "/api/label/resolve?input=not-a-track" },
       "expect": { "status": 400 }
     },
     {
-      "id": "unknown-isrc-404",
+      "id": "follow-unknown-404",
       "surface": "HTTP",
-      "intent": "GET http://127.0.0.1:8121/api/track/USXXX9900001 returns 404 with ProblemDetail code resource_not_found",
-      "anchor": { "method": "GET", "path": "/api/track/USXXX9900001" },
+      "intent": "GET http://127.0.0.1:8121/api/label/resolve?input=USXXX9900001 returns 404 with ProblemDetail code resource_not_found",
+      "anchor": { "method": "GET", "path": "/api/label/resolve?input=USXXX9900001" },
+      "expect": { "status": 404 }
+    },
+    {
+      "id": "follow-resolve-ncs",
+      "surface": "HTTP",
+      "intent": "GET http://127.0.0.1:8121/api/label/resolve?input=USNC10000001 returns 200 with the resolved NCS track, the NCS label signature and followed:false, without writing",
+      "anchor": { "method": "GET", "path": "/api/label/resolve?input=USNC10000001" },
+      "expect": { "status": 200 }
+    },
+    {
+      "id": "follow-resolve-ncs-link",
+      "surface": "HTTP",
+      "intent": "GET http://127.0.0.1:8121/api/label/resolve?input=<encoded Spotify track link> returns 200 with the same NCS preview",
+      "anchor": {
+        "method": "GET",
+        "path": "/api/label/resolve?input=https%3A%2F%2Fopen.spotify.com%2Fintl-pt%2Ftrack%2Ftrk-ncs-1%3Fsi%3Dshare"
+      },
+      "expect": { "status": 200 }
+    },
+    {
+      "id": "follow-ncs-label",
+      "surface": "HTTP",
+      "intent": "POST http://127.0.0.1:8121/api/label/follow with input USNC10000001 returns 200 with the followed NCS label (recordedTrackCount 0) and records no tracks",
+      "anchor": { "method": "POST", "path": "/api/label/follow" },
+      "expect": { "status": 200 },
+      "action": { "body": { "input": "USNC10000001" } }
+    },
+    {
+      "id": "follow-ncs-refollow",
+      "surface": "HTTP",
+      "intent": "POST http://127.0.0.1:8121/api/label/follow with the Spotify URI spotify:track:trk-ncs-1 returns 200 idempotently with the same followed label",
+      "anchor": { "method": "POST", "path": "/api/label/follow" },
+      "expect": { "status": 200 },
+      "action": { "body": { "input": "spotify:track:trk-ncs-1" } }
+    },
+    {
+      "id": "followed-list",
+      "surface": "HTTP",
+      "intent": "GET http://127.0.0.1:8121/api/label/followed returns 200 listing Monstercat, Fixture Label and NCS with their recorded track counts",
+      "anchor": { "method": "GET", "path": "/api/label/followed" },
+      "expect": { "status": 200 }
+    },
+    {
+      "id": "retired-track-404",
+      "surface": "HTTP",
+      "intent": "GET http://127.0.0.1:8121/api/track/USNC10000001 is retired and returns 404",
+      "anchor": { "method": "GET", "path": "/api/track/USNC10000001" },
+      "expect": { "status": 404 }
+    },
+    {
+      "id": "retired-introspect-catalog-404",
+      "surface": "HTTP",
+      "intent": "GET http://127.0.0.1:8121/api/introspect/fromTrack/USNC10000001 is retired and returns 404",
+      "anchor": { "method": "GET", "path": "/api/introspect/fromTrack/USNC10000001" },
+      "expect": { "status": 404 }
+    },
+    {
+      "id": "retired-introspect-discover-404",
+      "surface": "HTTP",
+      "intent": "POST http://127.0.0.1:8121/api/introspect/newTracks/USNC10000001 is retired and returns 404",
+      "anchor": { "method": "POST", "path": "/api/introspect/newTracks/USNC10000001" },
       "expect": { "status": 404 }
     },
     {
@@ -74,7 +135,7 @@
     {
       "id": "consolidate-partial-failure-502",
       "surface": "HTTP",
-      "intent": "POST http://127.0.0.1:8121/api/consolidate with the first playlist-add-fail one-shot armed on Monstercat returns 502 with ProblemDetail code partial_failure and an outcomes extension: Monstercat failed with failedStage playlist_add, non-null playlistId and newTrackCount > 0, while Fixture Label succeeded",
+      "intent": "POST http://127.0.0.1:8121/api/consolidate with the first playlist-add-fail one-shot armed on Monstercat returns 502 with ProblemDetail code partial_failure and an outcomes extension: Monstercat failed with failedStage playlist_add, non-null playlistId and newTrackCount > 0, while Fixture Label and NCS succeeded",
       "anchor": { "method": "POST", "path": "/api/consolidate" },
       "expect": { "status": 502 }
     },
@@ -100,47 +161,10 @@
       "expect": { "visible": true }
     },
     {
-      "id": "explorer-open",
-      "surface": "Browser",
-      "intent": "opening the explorer for the NCS fixture track",
-      "anchor": { "by": "testid", "testid": "dashboard-title" },
-      "expect": { "visible": true },
-      "action": {
-        "type": "navigate",
-        "url": "http://127.0.0.1:8121/introspect?isrc=USNC10000001"
-      }
-    },
-    {
-      "id": "explorer-track",
-      "surface": "Browser",
-      "intent": "the fixture track card shows the looked-up track",
-      "anchor": { "by": "testid", "testid": "track-card-name" },
-      "expect": { "visible": true, "text": "NCS Track One" }
-    },
-    {
-      "id": "explorer-catalog",
-      "surface": "Browser",
-      "intent": "the label's recent catalog lists both fixture releases",
-      "anchor": { "by": "testid", "testid": "catalog-list-row" },
-      "expect": { "count": 2 }
-    },
-    {
-      "id": "explorer-discover",
-      "surface": "Browser",
-      "intent": "discovering new tracks returns both unknown releases",
-      "anchor": { "by": "testid", "testid": "discover-button" },
-      "expect": { "visible": true, "enabled": true },
-      "action": { "type": "click" },
-      "after": {
-        "anchor": { "by": "testid", "testid": "discover-results-row" },
-        "expect": { "count": 2 }
-      }
-    },
-    {
       "id": "consolidate-open",
       "surface": "Browser",
       "intent": "opening the consolidate screen",
-      "anchor": { "by": "testid", "testid": "discover-button" },
+      "anchor": { "by": "testid", "testid": "dashboard-spotify-status" },
       "expect": { "visible": true },
       "action": {
         "type": "navigate",
@@ -386,6 +410,91 @@
       "after": {
         "anchor": { "by": "text", "text": "Nenhum candidato pendente." },
         "expect": { "visible": true }
+      }
+    },
+    {
+      "id": "follow-open",
+      "surface": "Browser",
+      "intent": "navigating to the follow screen from the candidates page",
+      "anchor": { "by": "text", "text": "Nenhum candidato pendente." },
+      "expect": { "visible": true },
+      "action": {
+        "type": "navigate",
+        "url": "http://127.0.0.1:8121/follow"
+      },
+      "after": {
+        "anchor": { "by": "testid", "testid": "follow-title" },
+        "expect": { "visible": true, "text": "Seguir um selo" }
+      }
+    },
+    {
+      "id": "follow-fill-input",
+      "surface": "Browser",
+      "intent": "typing the Follow Fixture ISRC into the Identificar input",
+      "anchor": { "by": "testid", "testid": "track-input" },
+      "expect": { "visible": true, "enabled": true },
+      "action": { "type": "fill", "value": "USFLW2300001" },
+      "after": {
+        "anchor": { "by": "testid", "testid": "resolve-button" },
+        "expect": { "visible": true, "enabled": true }
+      }
+    },
+    {
+      "id": "follow-resolve",
+      "surface": "Browser",
+      "intent": "resolving the Follow Fixture ISRC previews the label signature row",
+      "anchor": { "by": "testid", "testid": "resolve-button" },
+      "expect": { "visible": true, "enabled": true },
+      "action": { "type": "click" },
+      "after": {
+        "anchor": { "by": "testid", "testid": "preview-label" },
+        "expect": { "visible": true, "text": "Follow Fixture" }
+      }
+    },
+    {
+      "id": "follow-confirm",
+      "surface": "Browser",
+      "intent": "confirming the follow registers Follow Fixture and flips the button to Já seguindo",
+      "anchor": { "by": "testid", "testid": "follow-button" },
+      "expect": { "visible": true, "enabled": true, "text": "Seguir" },
+      "action": { "type": "click" },
+      "after": {
+        "anchor": { "by": "testid", "testid": "follow-button" },
+        "expect": { "visible": true, "enabled": false, "text": "Já seguindo" }
+      }
+    },
+    {
+      "id": "follow-followed-row",
+      "surface": "Browser",
+      "intent": "the Seguidos table lists Follow Fixture with recorded track count 0",
+      "anchor": {
+        "by": "css",
+        "selector": "tr[data-testid='followed-row']:has-text('Follow Fixture'):has-text('follow fixture'):has-text('0')"
+      },
+      "expect": { "visible": true }
+    },
+    {
+      "id": "follow-refill",
+      "surface": "Browser",
+      "intent": "typing the Follow Fixture Spotify track URI into the Identificar input",
+      "anchor": { "by": "testid", "testid": "track-input" },
+      "expect": { "visible": true, "enabled": true },
+      "action": { "type": "fill", "value": "spotify:track:trk-follow-fixture-1" },
+      "after": {
+        "anchor": { "by": "testid", "testid": "resolve-button" },
+        "expect": { "visible": true, "enabled": true }
+      }
+    },
+    {
+      "id": "follow-reresolve",
+      "surface": "Browser",
+      "intent": "re-resolving an already-followed label renders Já seguindo from the server state",
+      "anchor": { "by": "testid", "testid": "resolve-button" },
+      "expect": { "visible": true, "enabled": true },
+      "action": { "type": "click" },
+      "after": {
+        "anchor": { "by": "testid", "testid": "follow-button" },
+        "expect": { "visible": true, "enabled": false, "text": "Já seguindo" }
       }
     }
   ]

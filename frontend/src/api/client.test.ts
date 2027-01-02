@@ -16,7 +16,7 @@ describe("ApiError from a ProblemDetail response", () => {
             title: "Resource Not Found",
             status: 404,
             detail: "The requested resource was not found.",
-            instance: "/track/USRC11700001",
+            instance: "/label/resolve",
             code: "resource_not_found",
           }),
           {
@@ -28,7 +28,7 @@ describe("ApiError from a ProblemDetail response", () => {
       ),
     );
 
-    const error = await api.getTrack("USRC11700001").catch((caught: unknown) => caught);
+    const error = await api.resolveLabel("USRC11700001").catch((caught: unknown) => caught);
 
     expect(error).toBeInstanceOf(ApiError);
     const apiError = error as ApiError;
@@ -109,6 +109,79 @@ describe("ApiError from a ProblemDetail response", () => {
     expect(apiError.code).toBeNull();
     expect(apiError.message).toBe("Bad Gateway");
     expect(apiError.outcomes).toBeNull();
+  });
+});
+
+describe("follow endpoints", () => {
+  it("resolves a label preview with the input URL-encoded in the query", async () => {
+    const preview = {
+      track: {
+        isrc: "USRC11700001",
+        name: "Track One",
+        spotifyId: "trk-1",
+        artists: ["Artist One"],
+      },
+      label: {
+        displayName: "Monstercat",
+        aliases: ["Monstercat"],
+        ownerKeys: ["monstercat"],
+        artists: ["artist-1"],
+      },
+      followed: false,
+    };
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify(preview), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await api.resolveLabel("https://open.spotify.com/track/trk-1?si=abc");
+
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(
+      `/api/label/resolve?input=${encodeURIComponent("https://open.spotify.com/track/trk-1?si=abc")}`,
+    );
+    expect(result).toEqual(preview);
+  });
+
+  it("posts the follow input as JSON", async () => {
+    const followed = {
+      displayName: "Monstercat",
+      aliases: ["Monstercat"],
+      ownerKeys: ["monstercat"],
+      artists: ["artist-1"],
+      recordedTrackCount: 0,
+    };
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify(followed), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await api.followLabel("USRC11700001");
+
+    const call = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(call[0]).toBe("/api/label/follow");
+    expect(call[1].method).toBe("POST");
+    expect(JSON.parse(String(call[1].body))).toEqual({ input: "USRC11700001" });
+    expect(result).toEqual(followed);
+  });
+
+  it("lists followed labels", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify([]), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await api.getFollowedLabels();
+
+    expect(fetchMock.mock.calls[0]?.[0]).toBe("/api/label/followed");
   });
 });
 

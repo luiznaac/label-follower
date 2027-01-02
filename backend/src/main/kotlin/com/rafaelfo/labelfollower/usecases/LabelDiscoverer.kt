@@ -23,9 +23,6 @@ class LabelDiscoverer(
     private val clock: Clock,
 ) {
 
-    fun catalogFrom(label: Label): Set<Album> =
-        admittedAlbums(label, surfacedAlbums(label, catalogWindow.interval(clock)))
-
     fun discover(label: Label): LabelDiscovery {
         val surfaced = surfacedAlbums(label, catalogWindow.interval(clock))
         val acceptedAlbums = admittedAlbums(label, surfaced)

@@ -1,7 +1,7 @@
 // In-repo Spotify stub for offline acceptance (docs/runbooks/acceptance.md).
 //
 // It answers the subset of accounts.spotify.com and api.spotify.com the backend uses, so the
-// explorer/introspect and consolidate journeys run with no real Spotify app, account or network:
+// follow and consolidate journeys run with no real Spotify app, account or network:
 //
 //   POST /api/token          client_credentials, authorization_code and refresh_token grants
 //   GET  /authorize          the browser consent screen — redirects straight back with a code
@@ -160,6 +160,21 @@ const DEFAULT_CATALOG = [
         release_date: "2023-11-01",
         tracks: [
           { id: "trk-fixture-3", name: "Fixture Label Vault Track", isrc: "USFIX2300003" },
+        ],
+      },
+    ],
+  },
+  {
+    name: "Follow Fixture",
+    artistId: "artist-follow-fixture",
+    artistName: "Follow Fixture Artist",
+    albums: [
+      {
+        id: "album-follow-fixture-1",
+        name: "Follow Fixture Vol. 1",
+        release_date: "2023-12-15",
+        tracks: [
+          { id: "trk-follow-fixture-1", name: "Follow Fixture Track", isrc: "USFLW2300001" },
         ],
       },
     ],
