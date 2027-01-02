@@ -371,11 +371,59 @@ describe("Soundeo page", () => {
     const tray = await screen.findByTestId("soundeo-unresolved-tray");
     const row = within(tray).getByTestId("soundeo-unresolved-row");
     expect(within(row).getByText("Broken Lookup")).toBeTruthy();
+    expect(within(row).getByText("Broken Artist")).toBeTruthy();
     expect(within(row).getByText("Resposta do Soundeo não pôde ser lida")).toBeTruthy();
+    expect(
+      within(tray).getByText(
+        "As faixas não verificadas continuam na pick; rode de novo para tentar.",
+      ),
+    ).toBeTruthy();
     expect(within(tray).getByTestId("soundeo-tray-count").textContent).toBe("1");
     expect(screen.getByTestId("soundeo-count-unresolved").textContent).toContain(
       "1 não verificadas",
     );
+  });
+
+  it("shows the reconnect prompt when a run fails for missing scope", async () => {
+    mocked.getSoundeoConfig.mockResolvedValue(configured);
+    mocked.runSoundeoCheck.mockRejectedValue(
+      new ApiError(403, "insufficient_scope", "The Spotify connection is missing required scopes."),
+    );
+
+    renderPage();
+    const user = userEvent.setup();
+    const button = await screen.findByTestId("soundeo-run-button");
+    await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false));
+    await user.click(button);
+
+    const prompt = await screen.findByTestId("soundeo-run-reconnect");
+    expect(
+      within(prompt).getByText(
+        "Sua conexão com o Spotify precisa ser reconectada para rodar a triagem.",
+      ),
+    ).toBeTruthy();
+    expect(within(prompt).getByTestId("connect-spotify")).toBeTruthy();
+  });
+
+  it("shows the reconnect prompt when a run fails with an expired Spotify login", async () => {
+    mocked.getSoundeoConfig.mockResolvedValue(configured);
+    mocked.runSoundeoCheck.mockRejectedValue(
+      new ApiError(401, "unauthenticated", "Authentication is required."),
+    );
+
+    renderPage();
+    const user = userEvent.setup();
+    const button = await screen.findByTestId("soundeo-run-button");
+    await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false));
+    await user.click(button);
+
+    const prompt = await screen.findByTestId("soundeo-run-reconnect");
+    expect(
+      within(prompt).getByText(
+        "Sua conexão com o Spotify precisa ser reconectada para rodar a triagem.",
+      ),
+    ).toBeTruthy();
+    expect(within(prompt).getByTestId("connect-spotify")).toBeTruthy();
   });
 
   it("shows a busy run button while the synchronous check executes and renders the board on completion", async () => {

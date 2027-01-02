@@ -2,10 +2,13 @@ package com.rafaelfo.labelfollower.integration
 
 import com.rafaelfo.labelfollower.integrations.httputils.sharedJsonMapper
 import com.rafaelfo.labelfollower.models.SoundeoConfig
+import com.rafaelfo.labelfollower.models.SoundeoOutcome
+import com.rafaelfo.labelfollower.models.SoundeoTrackOutcome
 import com.rafaelfo.labelfollower.usecases.SoundeoCheckStore
 import io.kotest.core.annotation.Tags
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.string.shouldStartWith
 import tools.jackson.databind.JsonNode
 import java.net.URI
@@ -51,6 +54,10 @@ class SoundeoIntegrationTest : StringSpec({
         rejected.statusCode() shouldBe 403
         rejected.contentType() shouldStartWith "application/problem+json"
         rejected.json()["code"].asString() shouldBe "insufficient_scope"
+
+        val runRejected = postRun()
+        runRejected.statusCode() shouldBe 403
+        runRejected.json()["code"].asString() shouldBe "insufficient_scope"
 
         stub.reset(playlists = playlists)
         connectSpotify()
@@ -275,6 +282,162 @@ class SoundeoIntegrationTest : StringSpec({
         conflict.json()["code"].asString() shouldBe "conflict"
         stub.playlistUris(sourceId).size shouldBe 4
         soundeo.searches().isEmpty() shouldBe true
+    }
+
+    "fails the whole run with soundeo_unavailable before touching any track when Soundeo credentials are rejected" {
+        stub.reset(playlists = happyPathPlaylists())
+        soundeo.reset(rejectLogin = true)
+        connectSpotify()
+        putConfig(sourceId, inSoundeoId, notInSoundeoId).statusCode() shouldBe 200
+
+        val response = postRun()
+
+        response.statusCode() shouldBe 502
+        response.contentType() shouldStartWith "application/problem+json"
+        response.json()["code"].asString() shouldBe "soundeo_unavailable"
+        soundeo.searches().isEmpty() shouldBe true
+        stub.playlistUris(sourceId).size shouldBe 4
+        stub.playlistUris(inSoundeoId) shouldBe listOf("spotify:track:track-existing")
+        stub.playlistUris(notInSoundeoId).isEmpty() shouldBe true
+        val store = getBean<SoundeoCheckStore>()
+        store.findOpenRun() shouldBe null
+        store.findLatestRun() shouldBe null
+    }
+
+    "resumes the open run over a half-moved track without a duplicate destination add and finishes the removal" {
+        stub.reset(
+            playlists = mapOf(
+                sourceId to StubPlaylist(
+                    id = sourceId,
+                    name = "pick",
+                    trackCount = 1,
+                    tracks = listOf(
+                        StubPlaylistTrack("track-in", "One Night (Extended Mix)", listOf("Technogen")),
+                    ),
+                ),
+                inSoundeoId to StubPlaylist(
+                    id = inSoundeoId,
+                    name = "in soundeo",
+                    trackCount = 1,
+                    tracks = listOf(
+                        StubPlaylistTrack("track-in", "One Night (Extended Mix)", listOf("Technogen")),
+                    ),
+                ),
+                notInSoundeoId to StubPlaylist(notInSoundeoId, "not in soundeo", 0),
+            ),
+        )
+        soundeo.reset()
+        connectSpotify()
+        putConfig(sourceId, inSoundeoId, notInSoundeoId).statusCode() shouldBe 200
+
+        val store = getBean<SoundeoCheckStore>()
+        val open = store.createRun()
+        store.recordOutcome(
+            open.id,
+            SoundeoTrackOutcome(
+                spotifyId = "track-in",
+                name = "One Night (Extended Mix)",
+                artists = listOf("Technogen"),
+                outcome = SoundeoOutcome.IN_SOUNDEO,
+                soundeoUrl = "https://soundeo.example/track/111.html",
+                reason = null,
+                addedToDestination = true,
+                removedFromSource = false,
+            ),
+        )
+        store.releaseClaim(open.id)
+
+        val response = postRun()
+
+        response.statusCode() shouldBe 200
+        val body = response.json()
+        body["id"].asInt() shouldBe open.id
+        body["status"].asString() shouldBe "complete"
+        body["counts"]["inSoundeo"].asInt() shouldBe 1
+        stub.playlistUris(inSoundeoId) shouldBe listOf("spotify:track:track-in")
+        stub.playlistUris(sourceId).isEmpty() shouldBe true
+        soundeo.searches().isEmpty() shouldBe true
+        val outcome = store.getRunOutcomes(open.id).single()
+        outcome.addedToDestination shouldBe true
+        outcome.removedFromSource shouldBe true
+    }
+
+    "rerunning after an unresolved track retries it while it remains in the source" {
+        stub.reset(playlists = unresolvedPlaylists())
+        soundeo.reset(
+            rowsByQuery = mapOf("Missing Song Other Artist" to emptyList()),
+            unparseableQueries = setOf("Broken Lookup Broken Artist"),
+        )
+        connectSpotify()
+        putConfig(sourceId, inSoundeoId, notInSoundeoId).statusCode() shouldBe 200
+
+        val first = postRun()
+
+        first.statusCode() shouldBe 200
+        val firstId = first.json()["id"].asInt()
+        first.json()["counts"]["unresolved"].asInt() shouldBe 1
+        stub.playlistUris(sourceId) shouldBe listOf("spotify:track:track-unresolved")
+
+        soundeo.reset(
+            rowsByQuery = mapOf(
+                "Broken Lookup Broken Artist" to listOf(
+                    StubSoundeoRow("Broken Artist", "Broken Lookup (Original Mix)", "/track/333.html"),
+                ),
+            ),
+        )
+        val rerun = postRun()
+
+        rerun.statusCode() shouldBe 200
+        val body = rerun.json()
+        body["id"].asInt() shouldNotBe firstId
+        body["status"].asString() shouldBe "complete"
+        body["counts"]["inSoundeo"].asInt() shouldBe 1
+        body["counts"]["unresolved"].asInt() shouldBe 0
+        stub.playlistUris(sourceId).isEmpty() shouldBe true
+        stub.playlistUris(inSoundeoId) shouldBe listOf("spotify:track:track-unresolved")
+    }
+
+    "returns the reconnect-prompting unauthenticated failure when the Spotify login is rejected during a run" {
+        stub.reset(playlists = happyPathPlaylists(), rejectRefreshToken = true)
+        soundeo.reset(
+            rowsByQuery = mapOf(
+                "One Night Technogen" to listOf(
+                    StubSoundeoRow("Technogen", "One Night (Original Mix)", "/track/111.html"),
+                ),
+            ),
+        )
+        stub.addFault(ErrorFault(StubOperation.PLAYLIST_READ, label = "pick", status = 401))
+        connectSpotify()
+        putConfig(sourceId, inSoundeoId, notInSoundeoId).statusCode() shouldBe 200
+
+        val response = postRun()
+
+        response.statusCode() shouldBe 401
+        response.json()["code"].asString() shouldBe "unauthenticated"
+        stub.playlistUris(sourceId).size shouldBe 4
+        stub.playlistUris(inSoundeoId) shouldBe listOf("spotify:track:track-existing")
+        get("/auth/spotify/status").json()["connected"].asBoolean() shouldBe false
+    }
+
+    "returns the reconnect-prompting scope failure when Spotify rejects a destination add during a run" {
+        stub.reset(playlists = happyPathPlaylists())
+        soundeo.reset(
+            rowsByQuery = mapOf(
+                "One Night Technogen" to listOf(
+                    StubSoundeoRow("Technogen", "One Night (Original Mix)", "/track/111.html"),
+                ),
+            ),
+        )
+        stub.addFault(ErrorFault(StubOperation.PLAYLIST_ADD, label = "in soundeo", status = 403))
+        connectSpotify()
+        putConfig(sourceId, inSoundeoId, notInSoundeoId).statusCode() shouldBe 200
+
+        val response = postRun()
+
+        response.statusCode() shouldBe 403
+        response.json()["code"].asString() shouldBe "insufficient_scope"
+        stub.playlistUris(sourceId).size shouldBe 4
+        stub.playlistUris(inSoundeoId) shouldBe listOf("spotify:track:track-existing")
     }
 })
 

@@ -109,7 +109,7 @@ add-items response is held by the stub while tab 2 clicks consolidate and render
 | port  | `8125` |
 | stop  | `fuser -k 8125/tcp \|\| true` |
 | build | — |
-| env   | `SOUNDEO_STUB_PORT=8125` |
+| env   | `SOUNDEO_STUB_PORT=8125`<br>`SOUNDEO_STUB_UNPARSEABLE_QUERIES=["Missing Song Other Artist"]` |
 | cwd   | `.` |
 
 ## api

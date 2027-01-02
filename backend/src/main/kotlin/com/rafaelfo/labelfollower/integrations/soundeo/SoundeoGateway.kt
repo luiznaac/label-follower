@@ -39,7 +39,7 @@ class SoundeoGateway(
 
     override fun ensureAvailable() {
         synchronized(lock) {
-            if (sessionCookie == null) login()
+            login()
         }
     }
 

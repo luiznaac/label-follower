@@ -77,6 +77,7 @@ class SpotifyStub {
     private var playlistMetadata: Map<String, StubPlaylist> = emptyMap()
     private var forbiddenPlaylists: Set<String> = emptySet()
     private var grantedScopes: String = DEFAULT_GRANTED_SCOPES
+    private var rejectRefreshToken: Boolean = false
     private val playlists = linkedMapOf<String, PlaylistFixture>()
     private val createdIds = mutableListOf<String>()
     private var playlistSequence = 0
@@ -88,12 +89,14 @@ class SpotifyStub {
         playlists: Map<String, StubPlaylist> = emptyMap(),
         forbiddenPlaylists: Set<String> = emptySet(),
         grantedScopes: String = DEFAULT_GRANTED_SCOPES,
+        rejectRefreshToken: Boolean = false,
     ) {
         synchronized(lock) {
             this.catalog = catalog
             this.playlistMetadata = playlists
             this.forbiddenPlaylists = forbiddenPlaylists
             this.grantedScopes = grantedScopes
+            this.rejectRefreshToken = rejectRefreshToken
             this.playlists.clear()
             playlists.forEach { (id, playlist) ->
                 this.playlists[id] = PlaylistFixture(
@@ -183,15 +186,19 @@ class SpotifyStub {
                 "refresh_token" to "stub-refresh-token",
             ),
         )
-        "refresh_token" -> json(
-            200,
-            mapOf(
-                "access_token" to "stub-refreshed-token",
-                "token_type" to "Bearer",
-                "scope" to grantedScopes,
-                "expires_in" to "3600",
-            ),
-        )
+        "refresh_token" -> if (rejectRefreshToken) {
+            json(400, mapOf("error" to "invalid_grant", "error_description" to "Refresh token revoked"))
+        } else {
+            json(
+                200,
+                mapOf(
+                    "access_token" to "stub-refreshed-token",
+                    "token_type" to "Bearer",
+                    "scope" to grantedScopes,
+                    "expires_in" to "3600",
+                ),
+            )
+        }
         else -> json(
             200,
             mapOf(
