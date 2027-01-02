@@ -698,6 +698,120 @@ test("the HTTP layer holds a playlist-add response for the fixture window", asyn
   }
 });
 
+test("playlist-gone faults the designated label playlist add once and then allows it", () => {
+  const stub = createStub({
+    fixtures: [{ fixture: "playlist-gone", label: "Fixture Label", track: "USARC2300001" }],
+  });
+  const playlist = call(stub, "POST", "/v1/me/playlists", {
+    headers: JSON_HEADERS,
+    body: JSON.stringify({ name: "Fixture Label" }),
+  }).json.id;
+
+  const other = call(stub, "POST", `/v1/playlists/${playlist}/items`, {
+    headers: JSON_HEADERS,
+    body: JSON.stringify({ uris: ["spotify:track:trk-fixture-1"] }),
+  });
+  assert.equal(other.status, 201);
+
+  const gone = call(stub, "POST", `/v1/playlists/${playlist}/items`, {
+    headers: JSON_HEADERS,
+    body: JSON.stringify({ uris: ["spotify:track:trk-arcane-1"] }),
+  });
+  assert.equal(gone.status, 404);
+  assert.equal(gone.json.error.status, 404);
+  assert.deepEqual(
+    stub.playlists.find((candidate) => candidate.id === playlist).uris,
+    ["spotify:track:trk-fixture-1"],
+  );
+
+  const recreated = call(stub, "POST", "/v1/me/playlists", {
+    headers: JSON_HEADERS,
+    body: JSON.stringify({ name: "Fixture Label" }),
+  }).json.id;
+  const retry = call(stub, "POST", `/v1/playlists/${recreated}/items`, {
+    headers: JSON_HEADERS,
+    body: JSON.stringify({ uris: ["spotify:track:trk-arcane-1"] }),
+  });
+  assert.equal(retry.status, 201);
+});
+
+test("playlist-gone matches the label playlist name, not another label's playlist", () => {
+  const stub = createStub({
+    fixtures: [{ fixture: "playlist-gone", label: "Fixture Label" }],
+  });
+  const other = call(stub, "POST", "/v1/me/playlists", {
+    headers: JSON_HEADERS,
+    body: JSON.stringify({ name: "Monstercat" }),
+  }).json.id;
+  const unaffected = call(stub, "POST", `/v1/playlists/${other}/items`, {
+    headers: JSON_HEADERS,
+    body: JSON.stringify({ uris: ["spotify:track:trk-mon-1"] }),
+  });
+  assert.equal(unaffected.status, 201);
+
+  const fixture = call(stub, "POST", "/v1/me/playlists", {
+    headers: JSON_HEADERS,
+    body: JSON.stringify({ name: "Fixture Label" }),
+  }).json.id;
+  const gone = call(stub, "POST", `/v1/playlists/${fixture}/items`, {
+    headers: JSON_HEADERS,
+    body: JSON.stringify({ uris: ["spotify:track:trk-arcane-1"] }),
+  });
+  assert.equal(gone.status, 404);
+});
+
+test("playlist-gone accepts a track target only on its own fixture", () => {
+  assert.throws(
+    () => createStub({ fixtures: [{ fixture: "playlist-gone", track: "" }] }),
+    /track/i,
+  );
+  assert.throws(
+    () =>
+      createStub({
+        fixtures: [{ fixture: "playlist-add-fail", track: "USARC2300001" }],
+      }),
+    /track/i,
+  );
+  assert.ok(
+    createStub({
+      fixtures: [{ fixture: "playlist-gone", label: "Fixture Label", track: "USARC2300001" }],
+    }),
+  );
+});
+
+test("the fixture catalog adds the Arcane Music and Fixture Label Encore releases", () => {
+  const stub = createStub();
+
+  const arcane = call(
+    stub,
+    "GET",
+    `/v1/search?q=label%3A%22Arcane%20Music%22&type=album&limit=10&offset=0`,
+    { headers: BEARER },
+  );
+  assert.equal(arcane.status, 200);
+  assert.equal(arcane.json.albums.total, 1);
+  assert.equal(arcane.json.albums.items[0].id, "album-arcane-1");
+
+  const arcaneAlbum = call(stub, "GET", "/v1/albums/album-arcane-1", { headers: BEARER });
+  assert.equal(arcaneAlbum.status, 200);
+  assert.equal(arcaneAlbum.json.label, "Arcane Music");
+  assert.equal(arcaneAlbum.json.tracks.items[0].external_ids.isrc, "USARC2300001");
+  assert.equal(arcaneAlbum.json.tracks.items[0].name, "Arcane Track");
+
+  const encore = call(
+    stub,
+    "GET",
+    `/v1/search?q=label%3A%22Fixture%20Label%20Encore%22&type=album&limit=10&offset=0`,
+    { headers: BEARER },
+  );
+  assert.equal(encore.status, 200);
+  assert.equal(encore.json.albums.total, 1);
+  assert.equal(encore.json.albums.items[0].id, "album-fixture-4");
+
+  const encoreAlbum = call(stub, "GET", "/v1/albums/album-fixture-4", { headers: BEARER });
+  assert.equal(encoreAlbum.json.tracks.items[0].external_ids.isrc, "USFIX2300004");
+});
+
 test("fixtures are parsed from startup JSON and reject unknown names", () => {
   assert.deepEqual(parseFixtures(""), []);
   const parsed = parseFixtures(JSON.stringify([{ fixture: "refresh-invalid-grant", count: 2 }]));
@@ -723,6 +837,12 @@ test("protected routes require a bearer token", () => {
   const stub = createStub();
   const response = call(stub, "GET", "/v1/me");
   assert.equal(response.status, 401);
+});
+
+test("the HTTP server keeps idle connections alive across the acceptance gap", () => {
+  const server = createServer({ stub: createStub() });
+  assert.ok(server.keepAliveTimeout >= 120000, `keepAliveTimeout is ${server.keepAliveTimeout}`);
+  assert.ok(server.headersTimeout > server.keepAliveTimeout);
 });
 
 test("the HTTP layer serves the same handler over a real socket", async () => {

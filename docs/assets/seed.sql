@@ -4,16 +4,22 @@
 --
 -- Fixtures mirror the Spotify stub's catalog (scripts/spotify-stub.mjs):
 --   - Monstercat carries its raw display name, normalized alias/owner keys and copyright text, and
---     one known track so consolidation finds the stub's second Monstercat release as new (the
---     partial-failure / resume journey).
---   - Fixture Label carries the same signature pieces and its known release, plus two pending
---     candidates for the candidate table. Confirming the first candidate adds the reported
---     "Fixture Label Vault" alias, which unlocks the fresh Vault release for the two-tab conflict
---     journey; the second candidate is rejected in bulk.
+--     one recorded-but-undelivered track (CAMON2300001). Consolidation treats a recorded track as
+--     new until it is delivered to a playlist, so the orphan resurfaces alongside the stub's second
+--     Monstercat release into the label's first playlist (the partial-failure / resume journey).
+--   - Fixture Label carries the same signature pieces and its recorded orphan (USFIX2300001), plus
+--     four pending candidates in deterministic id order:
+--       1. Fixture Label Vault  -> confirm adds the "Fixture Label Vault" alias, unlocking the Vault
+--                                   release appended to the existing label playlist (append-on-new).
+--       2. Arcane Music         -> confirm adds the "Arcane Music" alias, unlocking the Arcane release
+--                                   whose add hits the armed playlist-gone one-shot (404 recovery).
+--       3. Fixture Label Encore -> confirmed on the Browser candidate table to unlock the Encore
+--                                   release for the failed-row / resume journey.
+--       4. Reject Label         -> rejected in bulk on the Browser candidate table.
 --   - The HTTP follow journey follows the separate NCS label (created by the follow endpoint, not
 --     seeded), so the journeys do not cannibalise each other; its tracks stay unrecorded until the
---     first consolidation delivers them. The Browser follow journey uses the separate Follow
---     Fixture label at the end of the run.
+--     first consolidation delivers them. The Browser follow journey follows the separate Follow
+--     Fixture label, consolidated last in the two-tab conflict journey.
 
 INSERT INTO label (canonical_name, display_name, created_at)
 SELECT 'monstercat', 'Monstercat', NOW(6) FROM DUAL
@@ -131,12 +137,61 @@ WHERE l.canonical_name = 'fixture label'
     WHERE o.candidate_id = c.id AND o.owner_key = 'fixture label'
   );
 
+INSERT INTO label_candidate (
+  label_id, spotify_album_id, spotify_track_id, album_name, track_name, artists, release_date,
+  reported_label, trigger_source, status, created_at, updated_at
+)
+SELECT l.id, 'album-fixture-4', 'trk-fixture-4', 'Fixture Label Encore Vol. 1',
+  'Fixture Label Encore Track', 'Fixture Label Encore Artist', '2024-01-05',
+  'Fixture Label Encore', 'owner', 'pending', NOW(6), NOW(6)
+FROM label l
+WHERE l.canonical_name = 'fixture label'
+  AND NOT EXISTS (
+    SELECT 1 FROM label_candidate c
+    WHERE c.label_id = l.id AND c.spotify_album_id = 'album-fixture-4'
+  );
+
+INSERT INTO label_candidate (
+  label_id, spotify_album_id, spotify_track_id, album_name, track_name, artists, release_date,
+  reported_label, trigger_source, status, created_at, updated_at
+)
+SELECT l.id, 'album-reject-1', 'trk-reject-1', 'Reject Single', 'Reject Track', 'Reject Artist',
+  '2024-02-01', 'Reject Label', 'owner', 'pending', NOW(6), NOW(6)
+FROM label l
+WHERE l.canonical_name = 'fixture label'
+  AND NOT EXISTS (
+    SELECT 1 FROM label_candidate c
+    WHERE c.label_id = l.id AND c.spotify_album_id = 'album-reject-1'
+  );
+
 INSERT INTO label_candidate_owner (candidate_id, owner_key, created_at)
 SELECT c.id, 'fixture label', NOW(6)
 FROM label_candidate c
 JOIN label l ON l.id = c.label_id
 WHERE l.canonical_name = 'fixture label'
   AND c.spotify_album_id = 'album-arcane-1'
+  AND NOT EXISTS (
+    SELECT 1 FROM label_candidate_owner o
+    WHERE o.candidate_id = c.id AND o.owner_key = 'fixture label'
+  );
+
+INSERT INTO label_candidate_owner (candidate_id, owner_key, created_at)
+SELECT c.id, 'fixture label', NOW(6)
+FROM label_candidate c
+JOIN label l ON l.id = c.label_id
+WHERE l.canonical_name = 'fixture label'
+  AND c.spotify_album_id = 'album-fixture-4'
+  AND NOT EXISTS (
+    SELECT 1 FROM label_candidate_owner o
+    WHERE o.candidate_id = c.id AND o.owner_key = 'fixture label'
+  );
+
+INSERT INTO label_candidate_owner (candidate_id, owner_key, created_at)
+SELECT c.id, 'fixture label', NOW(6)
+FROM label_candidate c
+JOIN label l ON l.id = c.label_id
+WHERE l.canonical_name = 'fixture label'
+  AND c.spotify_album_id = 'album-reject-1'
   AND NOT EXISTS (
     SELECT 1 FROM label_candidate_owner o
     WHERE o.candidate_id = c.id AND o.owner_key = 'fixture label'

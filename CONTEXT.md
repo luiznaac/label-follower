@@ -29,23 +29,27 @@ The recent releases a label has put out, as Spotify reports them at lookup time.
 _Avoid_: discography, backlog
 
 **Catalog window**:
-The recent interval of a label's catalog, half-open from its start up to the present, that introspection compares against.
+The recent interval of a label's catalog, half-open from its start up to the present, that discovery compares against.
 _Avoid_: cutoff, date range
 
-**Introspect**:
-To read a label's catalog and compare it with the tracks label-follower already knows, so the difference is visible.
-_Avoid_: scan, crawl
+**Follow**:
+To register a **Followed label** from a track — its ISRC or a Spotify track link — storing only its **Label signature**.
+_Avoid_: subscribe, add label, import
 
 **New track**:
-A track in a label's catalog that label-follower has not recorded yet.
-_Avoid_: unreleased, discovery
+A track in a label's catalog that label-follower has not yet delivered to the label's **Label playlist**; a recorded but undelivered track is still new.
+_Avoid_: unreleased, discovery, known track
+
+**Label playlist**:
+The single persistent Spotify playlist a **Followed label** owns, named after the label.
+_Avoid_: dated playlist, mix, playlist per run
 
 **Consolidate**:
-To introspect every followed label and build one Spotify playlist per label from that label's new tracks.
-_Avoid_: sync, aggregate
+To deliver every followed label's **New track**s into its **Label playlist**.
+_Avoid_: sync, aggregate, introspect
 
 **Playlist run**:
-One label's playlist build, kept from its start so a retry can resume it.
+One label's playlist delivery attempt, kept from its start so a retry can resume it.
 _Avoid_: job, batch
 
 **Consolidation outcome**:

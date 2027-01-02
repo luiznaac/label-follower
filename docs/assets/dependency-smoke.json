@@ -135,9 +135,58 @@
     {
       "id": "consolidate-partial-failure-502",
       "surface": "HTTP",
-      "intent": "POST http://127.0.0.1:8121/api/consolidate with the first playlist-add-fail one-shot armed on Monstercat returns 502 with ProblemDetail code partial_failure and an outcomes extension: Monstercat failed with failedStage playlist_add, non-null playlistId and newTrackCount > 0, while Fixture Label and NCS succeeded",
+      "intent": "POST http://127.0.0.1:8121/api/consolidate with the refresh-invalid-grant resolved returns 502 with ProblemDetail code partial_failure and an outcomes extension: Fixture Label and NCS succeeded with 2 new tracks each (Fixture Label delivers its recorded orphan USFIX2300001 into its first label playlist named Fixture Label), while Monstercat failed with failedStage playlist_add, non-null playlistId and newTrackCount 2 (its recorded orphan CAMON2300001 plus CAMON2300002)",
       "anchor": { "method": "POST", "path": "/api/consolidate" },
       "expect": { "status": 502 }
+    },
+    {
+      "id": "consolidate-resume-open-run",
+      "surface": "HTTP",
+      "intent": "POST http://127.0.0.1:8121/api/consolidate resumes the open Monstercat run and returns 200 with Monstercat succeeded delivering its 2 new tracks (including the recorded orphan CAMON2300001) into its existing label playlist, while Fixture Label and NCS report no_new_tracks",
+      "anchor": { "method": "POST", "path": "/api/consolidate" },
+      "expect": { "status": 200 }
+    },
+    {
+      "id": "consolidate-rerun-no-new",
+      "surface": "HTTP",
+      "intent": "POST http://127.0.0.1:8121/api/consolidate again returns 200 reporting no_new_tracks for every followed label and leaving every label playlist untouched",
+      "anchor": { "method": "POST", "path": "/api/consolidate" },
+      "expect": { "status": 200 }
+    },
+    {
+      "id": "candidate-confirm-vault",
+      "surface": "HTTP",
+      "intent": "POST http://127.0.0.1:8121/api/label/candidates/1/confirm returns 204 and adds the Fixture Label Vault alias to Fixture Label",
+      "anchor": { "method": "POST", "path": "/api/label/candidates/1/confirm" },
+      "expect": { "status": 204 }
+    },
+    {
+      "id": "consolidate-append-on-new",
+      "surface": "HTTP",
+      "intent": "POST http://127.0.0.1:8121/api/consolidate returns 200 with Fixture Label succeeded delivering 1 new track (USFIX2300003) appended to its existing label playlist (the same playlistId as the first consolidation, no new playlist), while Monstercat and NCS report no_new_tracks",
+      "anchor": { "method": "POST", "path": "/api/consolidate" },
+      "expect": { "status": 200 }
+    },
+    {
+      "id": "candidate-confirm-arcane",
+      "surface": "HTTP",
+      "intent": "POST http://127.0.0.1:8121/api/label/candidates/2/confirm returns 204 and adds the Arcane Music alias to Fixture Label",
+      "anchor": { "method": "POST", "path": "/api/label/candidates/2/confirm" },
+      "expect": { "status": 204 }
+    },
+    {
+      "id": "consolidate-deleted-playlist-recovery",
+      "surface": "HTTP",
+      "intent": "POST http://127.0.0.1:8121/api/consolidate with the playlist-gone one-shot armed on the Fixture Label label playlist for the Arcane release returns 200: the 404 clears the stored playlist id and Fixture Label succeeds with 1 new track (USARC2300001) in a freshly recreated label playlist (a different playlistId), already-delivered tracks are not re-added, and Monstercat and NCS report no_new_tracks",
+      "anchor": { "method": "POST", "path": "/api/consolidate" },
+      "expect": { "status": 200 }
+    },
+    {
+      "id": "consolidate-after-recovery-rerun",
+      "surface": "HTTP",
+      "intent": "POST http://127.0.0.1:8121/api/consolidate returns 200 reporting no_new_tracks for every followed label and leaving the recreated Fixture Label playlist untouched",
+      "anchor": { "method": "POST", "path": "/api/consolidate" },
+      "expect": { "status": 200 }
     },
     {
       "id": "soundeo-unconfigured-run-409",
@@ -246,16 +295,71 @@
       }
     },
     {
+      "id": "label-candidates-open",
+      "surface": "Browser",
+      "intent": "navigating to the candidates table renders the two remaining pending candidates (Encore and Reject) with their Dono ℗ evidence and Spotify album and track links",
+      "anchor": { "by": "testid", "testid": "spotify-connected" },
+      "expect": { "visible": true },
+      "action": {
+        "type": "navigate",
+        "url": "http://127.0.0.1:8121/candidates"
+      },
+      "after": {
+        "anchor": {
+          "by": "css",
+          "selector": "tbody tr:has-text('Dono ℗'):has(a[href^='https://open.spotify.com/album/']):has(a[href^='https://open.spotify.com/track/'])"
+        },
+        "expect": { "count": 2 }
+      }
+    },
+    {
+      "id": "label-candidates-confirm",
+      "surface": "Browser",
+      "intent": "clicking Confirmar on the first candidate row (Fixture Label Encore) removes it from the pending table",
+      "anchor": {
+        "by": "css",
+        "selector": "tbody tr:first-child button:has-text('Confirmar')"
+      },
+      "expect": { "visible": true, "enabled": true },
+      "action": { "type": "click" },
+      "after": {
+        "anchor": { "by": "css", "selector": "tbody tr" },
+        "expect": { "count": 1 }
+      }
+    },
+    {
+      "id": "label-candidates-pending-count",
+      "surface": "Browser",
+      "intent": "the pending count decremented after confirming a candidate",
+      "anchor": { "by": "text", "text": "0 de 1 selecionados", "exact": true },
+      "expect": { "visible": true }
+    },
+    {
+      "id": "consolidate-open-after-candidates",
+      "surface": "Browser",
+      "intent": "returning to the consolidate screen after confirming the Encore candidate",
+      "anchor": { "by": "text", "text": "0 de 1 selecionados", "exact": true },
+      "expect": { "visible": true },
+      "action": {
+        "type": "navigate",
+        "url": "http://127.0.0.1:8121/consolidate"
+      },
+      "after": {
+        "anchor": { "by": "testid", "testid": "consolidate-button" },
+        "expect": { "visible": true, "enabled": true }
+      }
+    },
+    {
       "id": "consolidate-failed-row",
       "surface": "Browser",
-      "intent": "clicking consolidate with the second playlist-add-fail one-shot armed on Monstercat shows the failed row with the pt-BR stage adição de faixas à playlist and the error detail",
+      "intent": "clicking consolidate with the playlist-add-fail one-shot armed on the Encore release shows Fixture Label's failed row with the pt-BR stage adição de faixas à playlist and the error detail",
       "anchor": { "by": "testid", "testid": "consolidate-button" },
       "expect": { "visible": true, "enabled": true },
       "action": { "type": "click" },
       "after": {
         "anchor": {
           "by": "css",
-          "selector": "li[data-testid='consolidate-outcome-row']:has-text('Monstercat'):has-text('Falhou'):has-text('adição de faixas à playlist'):has-text('The upstream service failed to respond.')"
+          "selector": "li[data-testid='consolidate-outcome-row']:has-text('Fixture Label'):has-text('Falhou'):has-text('adição de faixas à playlist'):has-text('The upstream service failed to respond.')"
         },
         "expect": { "visible": true }
       }
@@ -270,14 +374,14 @@
     {
       "id": "consolidate-success-rows",
       "surface": "Browser",
-      "intent": "clicking consolidate resumes the open Monstercat run and shows a succeeded row with 1 novas faixas and an Abrir playlist link",
+      "intent": "clicking consolidate resumes the open Fixture Label run and shows a succeeded row with 1 novas faixas appended to the existing label playlist and an Abrir playlist link",
       "anchor": { "by": "testid", "testid": "consolidate-button" },
       "expect": { "visible": true, "enabled": true },
       "action": { "type": "click" },
       "after": {
         "anchor": {
           "by": "css",
-          "selector": "li[data-testid='consolidate-outcome-row']:has-text('Monstercat'):has-text('1 novas faixas'):has(a:has-text('Abrir playlist'))"
+          "selector": "li[data-testid='consolidate-outcome-row']:has-text('Fixture Label'):has-text('1 novas faixas'):has(a:has-text('Abrir playlist'))"
         },
         "expect": { "visible": true }
       }
@@ -305,104 +409,10 @@
       }
     },
     {
-      "id": "label-candidates-open",
-      "surface": "Browser",
-      "intent": "navigating to the candidates table renders the two seeded pending candidates with their Dono ℗ evidence and Spotify album and track links",
-      "anchor": { "by": "testid", "testid": "consolidate-success" },
-      "expect": { "visible": true },
-      "action": {
-        "type": "navigate",
-        "url": "http://127.0.0.1:8121/candidates"
-      },
-      "after": {
-        "anchor": {
-          "by": "css",
-          "selector": "tbody tr:has-text('Dono ℗'):has(a[href^='https://open.spotify.com/album/']):has(a[href^='https://open.spotify.com/track/'])"
-        },
-        "expect": { "count": 2 }
-      }
-    },
-    {
-      "id": "label-candidates-confirm",
-      "surface": "Browser",
-      "intent": "clicking Confirmar on the first candidate row removes it from the pending table",
-      "anchor": {
-        "by": "css",
-        "selector": "tbody tr:first-child button:has-text('Confirmar')"
-      },
-      "expect": { "visible": true, "enabled": true },
-      "action": { "type": "click" },
-      "after": {
-        "anchor": { "by": "css", "selector": "tbody tr" },
-        "expect": { "count": 1 }
-      }
-    },
-    {
-      "id": "label-candidates-pending-count",
-      "surface": "Browser",
-      "intent": "the pending count decremented after confirming a candidate",
-      "anchor": { "by": "text", "text": "0 de 1 selecionados", "exact": true },
-      "expect": { "visible": true }
-    },
-    {
-      "id": "consolidate-conflict-open",
-      "surface": "Browser",
-      "intent": "returning to the consolidate screen after confirming the Vault candidate",
-      "anchor": { "by": "text", "text": "0 de 1 selecionados", "exact": true },
-      "expect": { "visible": true },
-      "action": {
-        "type": "navigate",
-        "url": "http://127.0.0.1:8121/consolidate"
-      },
-      "after": {
-        "anchor": { "by": "testid", "testid": "consolidate-button" },
-        "expect": { "visible": true, "enabled": true }
-      }
-    },
-    {
-      "id": "consolidate-conflict-hold",
-      "surface": "Browser",
-      "intent": "tab 1 clicks consolidate on the freshly unlocked Fixture Label Vault release and shows the pending state while the add-items response is held",
-      "anchor": { "by": "testid", "testid": "consolidate-button" },
-      "expect": { "visible": true, "enabled": true },
-      "action": { "type": "click" },
-      "after": {
-        "anchor": { "by": "testid", "testid": "consolidate-button" },
-        "expect": { "visible": true, "text": "Consolidando…" }
-      }
-    },
-    {
-      "id": "consolidate-conflict-tab-open",
-      "surface": "Browser",
-      "intent": "a second tab opens the consolidate screen while tab 1 holds the in-flight run",
-      "anchor": { "by": "testid", "testid": "consolidate-button" },
-      "expect": { "visible": true },
-      "action": {
-        "type": "newPage",
-        "url": "http://127.0.0.1:8121/consolidate"
-      },
-      "after": {
-        "anchor": { "by": "testid", "testid": "consolidate-button" },
-        "expect": { "visible": true, "enabled": true }
-      }
-    },
-    {
-      "id": "consolidate-conflict-tab",
-      "surface": "Browser",
-      "intent": "tab 2 clicks consolidate while tab 1's run is claimed and shows the conflict message Já existe uma consolidação em andamento.",
-      "anchor": { "by": "testid", "testid": "consolidate-button" },
-      "expect": { "visible": true, "enabled": true },
-      "action": { "type": "click" },
-      "after": {
-        "anchor": { "by": "testid", "testid": "consolidate-conflict" },
-        "expect": { "visible": true, "text": "Já existe uma consolidação em andamento." }
-      }
-    },
-    {
       "id": "label-candidates-reopen",
       "surface": "Browser",
-      "intent": "tab 2 opens the candidates table and still shows the one pending candidate left after confirm",
-      "anchor": { "by": "testid", "testid": "consolidate-conflict" },
+      "intent": "opening the candidates table still shows the one pending candidate left after confirming Encore",
+      "anchor": { "by": "testid", "testid": "consolidate-success" },
       "expect": { "visible": true },
       "action": {
         "type": "navigate",
@@ -416,11 +426,11 @@
     {
       "id": "label-candidates-select",
       "surface": "Browser",
-      "intent": "selecting the remaining pending candidate row",
+      "intent": "selecting the remaining pending candidate row (Reject Single)",
       "anchor": {
         "by": "role",
         "role": "checkbox",
-        "name": "Selecionar Arcane Single",
+        "name": "Selecionar Reject Single",
         "exact": true
       },
       "expect": { "visible": true, "enabled": true },
@@ -666,6 +676,63 @@
         "selector": "[data-testid='soundeo-unresolved-tray']:has-text('As faixas não verificadas continuam na pick; rode de novo para tentar.'):has([data-testid='soundeo-unresolved-row']:has-text('Broken Lookup'):has-text('Broken Artist'):has-text('Resposta do Soundeo não pôde ser lida'))"
       },
       "expect": { "visible": true }
+    },
+    {
+      "id": "consolidate-conflict-open",
+      "surface": "Browser",
+      "intent": "returning to the consolidate screen after the Soundeo check",
+      "anchor": {
+        "by": "css",
+        "selector": "[data-testid='soundeo-unresolved-tray']"
+      },
+      "expect": { "visible": true },
+      "action": {
+        "type": "navigate",
+        "url": "http://127.0.0.1:8121/consolidate"
+      },
+      "after": {
+        "anchor": { "by": "testid", "testid": "consolidate-button" },
+        "expect": { "visible": true, "enabled": true }
+      }
+    },
+    {
+      "id": "consolidate-conflict-hold",
+      "surface": "Browser",
+      "intent": "tab 1 clicks consolidate on Follow Fixture's newly released track and shows the pending state while the add-items response is held",
+      "anchor": { "by": "testid", "testid": "consolidate-button" },
+      "expect": { "visible": true, "enabled": true },
+      "action": { "type": "click" },
+      "after": {
+        "anchor": { "by": "testid", "testid": "consolidate-button" },
+        "expect": { "visible": true, "text": "Consolidando…" }
+      }
+    },
+    {
+      "id": "consolidate-conflict-tab-open",
+      "surface": "Browser",
+      "intent": "a second tab opens the consolidate screen while tab 1 holds the in-flight run",
+      "anchor": { "by": "testid", "testid": "consolidate-button" },
+      "expect": { "visible": true },
+      "action": {
+        "type": "newPage",
+        "url": "http://127.0.0.1:8121/consolidate"
+      },
+      "after": {
+        "anchor": { "by": "testid", "testid": "consolidate-button" },
+        "expect": { "visible": true, "enabled": true }
+      }
+    },
+    {
+      "id": "consolidate-conflict-tab",
+      "surface": "Browser",
+      "intent": "tab 2 clicks consolidate while tab 1's run is claimed and shows the conflict message Já existe uma consolidação em andamento.",
+      "anchor": { "by": "testid", "testid": "consolidate-button" },
+      "expect": { "visible": true, "enabled": true },
+      "action": { "type": "click" },
+      "after": {
+        "anchor": { "by": "testid", "testid": "consolidate-conflict" },
+        "expect": { "visible": true, "text": "Já existe uma consolidação em andamento." }
+      }
     }
   ]
 }
