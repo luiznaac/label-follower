@@ -26,4 +26,6 @@ interface PlaylistRunGateway {
     fun markRunFailed(runId: Int)
 
     fun getRunTracks(runId: Int): List<PlaylistRunTrack>
+
+    fun deliveredIsrcs(label: Label): Set<String>
 }

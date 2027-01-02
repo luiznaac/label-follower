@@ -185,7 +185,7 @@ class SpotifyContractTest : StringSpec({
         }
     }
 
-    "creates a playlist through the me endpoint with a clock-based name and returns its id" {
+    "creates a playlist through the me endpoint named with the label display name and returns its id" {
         withHarness { harness ->
             harness.enqueueJson("""{"id":"playlist-1"}""")
 
@@ -196,7 +196,7 @@ class SpotifyContractTest : StringSpec({
             val request = harness.server.takeRequest()
             request.method shouldBe "POST"
             requestUrl(request).encodedPath shouldBe "/v1/me/playlists"
-            request.body.readUtf8() shouldBe """{"name":"2027-01-01T12:00:00Z-Label 1"}"""
+            request.body.readUtf8() shouldBe """{"name":"Label 1"}"""
         }
     }
 
@@ -294,6 +294,23 @@ class SpotifyContractTest : StringSpec({
             val secondPage = harness.server.takeRequest()
             requestUrl(firstPage).queryParameter("offset") shouldBe "0"
             requestUrl(secondPage).queryParameter("offset") shouldBe "2"
+        }
+    }
+
+    "maps a missing playlist add to resource_not_found" {
+        withHarness { harness ->
+            harness.server.enqueue(
+                MockResponse()
+                    .setResponseCode(404)
+                    .setBody("""{"error":{"status":404,"message":"Playlist not found"}}"""),
+            )
+
+            shouldThrow<ResourceNotFoundException> {
+                harness.playlistGateway.addTracks(
+                    "missing-playlist",
+                    setOf(Track(name = "Track 1", isrc = ISRC, spotifyId = "track-1")),
+                )
+            }
         }
     }
 
@@ -542,7 +559,7 @@ private class ContractHarness : AutoCloseable {
     val labelGateway = SpotifyLabelGateway(spotifyAuth, config, spotifyHttpClient)
     val artistGateway = SpotifyArtistGateway(spotifyAuth, config, spotifyHttpClient)
     val gateway = SpotifyGateway(trackGateway, albumGateway, labelGateway, artistGateway)
-    val playlistGateway = SpotifyUserPlaylistGateway(config, spotifyUserAuth, spotifyHttpClient, clock)
+    val playlistGateway = SpotifyUserPlaylistGateway(config, spotifyUserAuth, spotifyHttpClient)
 
     init {
         every { spotifyAuth.withToken<Any?>(any()) } answers {

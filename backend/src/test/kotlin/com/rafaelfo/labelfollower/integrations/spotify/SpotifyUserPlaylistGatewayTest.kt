@@ -10,9 +10,6 @@ import io.mockk.slot
 import io.mockk.verify
 import okhttp3.Response
 import okhttp3.ResponseBody
-import java.time.Clock
-import java.time.Instant
-import java.time.ZoneOffset
 
 class SpotifyUserPlaylistGatewayTest : StringSpec({
 
@@ -24,14 +21,13 @@ class SpotifyUserPlaylistGatewayTest : StringSpec({
     )
     val spotifyUserAuth = mockk<SpotifyUserAuth>()
     val spotifyHttpClient = mockk<SpotifyHttpClient>()
-    val clock = Clock.fixed(Instant.parse("2027-01-01T12:00:00Z"), ZoneOffset.UTC)
-    val gateway = SpotifyUserPlaylistGateway(spotifyConfig, spotifyUserAuth, spotifyHttpClient, clock)
+    val gateway = SpotifyUserPlaylistGateway(spotifyConfig, spotifyUserAuth, spotifyHttpClient)
 
     "resolves the Spotify account and token inside the integration layer" {
         every { spotifyUserAuth.withFreshAccessToken<Any?>(any()) } answers {
             firstArg<Function1<String, Any?>>().invoke("user-token")
         }
-        every { spotifyHttpClient.post(any(), any(), any(), any(), any()) } returns
+        every { spotifyHttpClient.post(any(), any(), any(), any(), any(), any()) } returns
             jsonResponse("""{"id":"playlist-1"}""")
 
         val playlistId = gateway.createPlaylist(
@@ -46,7 +42,7 @@ class SpotifyUserPlaylistGatewayTest : StringSpec({
             spotifyHttpClient.post(
                 url = "http://api.example/v1/me/playlists",
                 formBody = emptyMap(),
-                body = mapOf("name" to "2027-01-01T12:00:00Z-Monstercat"),
+                body = mapOf("name" to "Monstercat"),
                 headers = mapOf("Authorization" to "Bearer user-token"),
                 tokenRequest = false,
             )
@@ -59,6 +55,7 @@ class SpotifyUserPlaylistGatewayTest : StringSpec({
                 body = capture(uris),
                 headers = mapOf("Authorization" to "Bearer user-token"),
                 tokenRequest = false,
+                notFoundIsResourceNotFound = true,
             )
         }
         uris.captured["uris"] shouldBe listOf("spotify:track:track-1")

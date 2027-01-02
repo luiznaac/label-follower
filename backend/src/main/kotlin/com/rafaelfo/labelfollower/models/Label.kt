@@ -7,6 +7,7 @@ data class Label(
     val ownerKeys: Set<String> = emptySet(),
     val artistIds: Set<String> = emptySet(),
     val copyrights: Set<String> = emptySet(),
+    val playlistId: String? = null,
 ) {
 
     val aliasKeys: Set<String>

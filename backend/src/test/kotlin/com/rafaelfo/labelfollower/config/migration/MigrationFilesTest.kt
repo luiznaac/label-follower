@@ -8,9 +8,13 @@ import java.io.File
 class MigrationFilesTest : StringSpec({
 
     val v1 = File(MIGRATIONS_DIRECTORY, "V1__init.sql")
+    val v2 = File(MIGRATIONS_DIRECTORY, "V2__add_label_playlist.sql")
 
-    "db/migration holds only the single regenerated V1 migration" {
-        File(MIGRATIONS_DIRECTORY).listFiles().orEmpty().map { it.name }.sorted() shouldContainExactly listOf(v1.name)
+    "db/migration holds the regenerated V1 migration and the label playlist migration" {
+        File(MIGRATIONS_DIRECTORY).listFiles().orEmpty().map { it.name }.sorted() shouldContainExactly listOf(
+            v1.name,
+            v2.name,
+        )
     }
 
     "V1 carries no version-era timestamp-default comment" {

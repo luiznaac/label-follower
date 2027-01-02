@@ -57,6 +57,7 @@ class SpotifyStub {
     private val lock = Any()
     private var catalog: Map<String, List<StubAlbum>> = emptyMap()
     private val playlists = linkedMapOf<String, PlaylistFixture>()
+    private val createdIds = mutableListOf<String>()
     private var playlistSequence = 0
     private val faults = mutableListOf<StubFault>()
     private val requestLog = mutableListOf<StubRequest>()
@@ -65,6 +66,7 @@ class SpotifyStub {
         synchronized(lock) {
             this.catalog = catalog
             playlists.clear()
+            createdIds.clear()
             playlistSequence = 0
             faults.clear()
             requestLog.clear()
@@ -79,10 +81,22 @@ class SpotifyStub {
 
     fun requests(): List<StubRequest> = synchronized(lock) { requestLog.toList() }
 
-    fun createdPlaylistIds(): List<String> = synchronized(lock) { playlists.keys.toList() }
+    fun createdPlaylistIds(): List<String> = synchronized(lock) { createdIds.toList() }
+
+    fun playlistName(playlistId: String): String? = synchronized(lock) { playlists[playlistId]?.name }
 
     fun playlistUris(playlistId: String): List<String> =
         synchronized(lock) { playlists[playlistId]?.uris?.toList() ?: emptyList() }
+
+    fun addAlbums(label: String, albums: List<StubAlbum>) {
+        synchronized(lock) {
+            catalog = catalog + (label to (catalog[label].orEmpty() + albums))
+        }
+    }
+
+    fun deletePlaylist(playlistId: String) {
+        synchronized(lock) { playlists.remove(playlistId) }
+    }
 
     fun handle(request: RecordedRequest): MockResponse = synchronized(lock) {
         val url = checkNotNull(request.requestUrl)
@@ -192,10 +206,15 @@ class SpotifyStub {
 
     private fun createPlaylist(body: String): MockResponse {
         val name = runCatching { sharedJsonMapper.readTree(body)["name"].asString() }.getOrNull()
-        val label = catalog.keys.firstOrNull { key -> name?.endsWith("-$key") == true }
+        val label = catalog.keys.firstOrNull { key -> name.equals(key, ignoreCase = true) }
         return faulted(StubOperation.PLAYLIST_CREATE, label) {
             val id = "playlist-${++playlistSequence}"
-            playlists[id] = PlaylistFixture(label = label.orEmpty(), uris = mutableListOf())
+            createdIds += id
+            playlists[id] = PlaylistFixture(
+                name = name.orEmpty(),
+                label = label.orEmpty(),
+                uris = mutableListOf(),
+            )
             json(200, mapOf("id" to id))
         }
     }
@@ -269,6 +288,7 @@ class SpotifyStub {
 private typealias JsonObject = Map<String, Any?>
 
 private data class PlaylistFixture(
+    val name: String,
     val label: String,
     val uris: MutableList<String>,
 )

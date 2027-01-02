@@ -17,6 +17,7 @@ import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.exceptions.ExposedSQLException
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
+import org.jetbrains.exposed.v1.jdbc.update
 import org.springframework.stereotype.Component
 import java.time.Clock
 import java.time.LocalDateTime
@@ -55,6 +56,22 @@ class OurInfoGatewayImpl(
 
     override fun getLabels(): Set<Label> = transaction {
         toModels(LabelEntity.all().toList())
+    }
+
+    override fun setLabelPlaylistId(canonicalKey: String, playlistId: String) {
+        writeLabelPlaylistId(canonicalKey = canonicalKey, playlistId = playlistId)
+    }
+
+    override fun clearLabelPlaylistId(canonicalKey: String) {
+        writeLabelPlaylistId(canonicalKey = canonicalKey, playlistId = null)
+    }
+
+    private fun writeLabelPlaylistId(canonicalKey: String, playlistId: String?) {
+        transaction {
+            LabelTable.update({ LabelTable.canonicalName eq canonicalKey }) {
+                it[LabelTable.spotifyPlaylistId] = playlistId
+            }
+        }
     }
 
     override fun recordCandidate(label: Label, evidence: CandidateEvidence): LabelCandidate = transaction {
@@ -182,6 +199,7 @@ class OurInfoGatewayImpl(
                 ownerKeys = ownersByLabel[entity.id.value].orEmpty().toSet(),
                 artistIds = artistsByLabel[entity.id.value].orEmpty().toSet(),
                 copyrights = copyrightsByLabel[entity.id.value].orEmpty().toSet(),
+                playlistId = entity.spotifyPlaylistId,
             )
         }.toSet()
     }
