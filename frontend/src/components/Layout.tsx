@@ -32,6 +32,9 @@ export function Layout() {
             <NavLink to="/candidates" className={linkClass}>
               Candidatos
             </NavLink>
+            <NavLink to="/soundeo" className={linkClass}>
+              Soundeo
+            </NavLink>
           </nav>
         </div>
       </header>

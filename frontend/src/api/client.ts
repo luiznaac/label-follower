@@ -11,6 +11,9 @@ import type {
   LabelCandidatesResponse,
   LabelCatalogResponse,
   RejectCandidateResponse,
+  SaveSoundeoConfigRequest,
+  SoundeoConfigResponse,
+  SoundeoPlaylistResponse,
   SpotifyStatusResponse,
   TrackLookupResponse,
 } from "./types.ts";
@@ -113,5 +116,23 @@ export const api = {
   /** DELETE /auth/spotify — forgets the backend's stored Spotify login. */
   disconnectSpotify(): Promise<DisconnectSpotifyResponse> {
     return request("/auth/spotify", { method: "DELETE" });
+  },
+
+  /** GET /soundeo/config — stored playlists resolved live; unconfigured has null refs. */
+  getSoundeoConfig(): Promise<SoundeoConfigResponse> {
+    return request("/soundeo/config");
+  },
+
+  /** GET /soundeo/playlist/{playlistId} — live lookup for the config modal's field status. */
+  lookupSoundeoPlaylist(playlistId: string): Promise<SoundeoPlaylistResponse> {
+    return request(`/soundeo/playlist/${encodeURIComponent(playlistId)}`);
+  },
+
+  /** PUT /soundeo/config — validates and persists the three playlist ids. */
+  saveSoundeoConfig(body: SaveSoundeoConfigRequest): Promise<SoundeoConfigResponse> {
+    return request("/soundeo/config", {
+      method: "PUT",
+      body: JSON.stringify(body),
+    });
   },
 };

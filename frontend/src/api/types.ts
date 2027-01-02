@@ -44,6 +44,7 @@ export interface ProblemDetail {
   instance: string;
   code: string;
   outcomes?: ConsolidateOutcome[];
+  field?: string;
 }
 
 // --- one alias per endpoint -------------------------------------------------
@@ -103,6 +104,36 @@ export type RejectCandidateResponse = undefined;
 /** GET /auth/spotify/status */
 export interface SpotifyStatusResponse {
   connected: boolean;
+  hasPlaylistReadScopes: boolean;
+}
+
+/** A configured Soundeo check playlist: name/count are null when live resolution fails. */
+export interface PlaylistRef {
+  id: string;
+  name: string | null;
+  trackCount: number | null;
+}
+
+/** GET /soundeo/config and PUT /soundeo/config — unconfigured carries null refs, never defaults. */
+export interface SoundeoConfigResponse {
+  configured: boolean;
+  source: PlaylistRef | null;
+  inSoundeo: PlaylistRef | null;
+  notInSoundeo: PlaylistRef | null;
+}
+
+/** GET /soundeo/playlist/{playlistId} — live-resolved playlist metadata. */
+export interface SoundeoPlaylistResponse {
+  id: string;
+  name: string;
+  trackCount: number;
+}
+
+/** PUT /soundeo/config */
+export interface SaveSoundeoConfigRequest {
+  sourcePlaylistId: string;
+  inSoundeoPlaylistId: string;
+  notInSoundeoPlaylistId: string;
 }
 
 /** POST /auth/spotify/exchange */

@@ -7,10 +7,10 @@ Module → key files → seam index for the label-follower monorepo, plus the ap
 ### `backend/` — Kotlin / Spring Boot service
 **Purpose**: the HTTP API, the label/track store and the Spotify integration that discovers new tracks and builds playlists.
 **Map**: [`backend/docs/code-map.md`](../backend/docs/code-map.md)
-**Seam(s)**: the usecase ports (`OurInfoGateway`, `TrackRecordingGateway`, `UnitOfWork`, `ExternalInfoGateway`, `UserInfoGateway`, `AuthGateway`, `PlaylistRunGateway`) separate business logic from persistence and Spotify; `TrackRecorder` is the single recording write path; the lane map holds the per-package detail and the layering guard.
+**Seam(s)**: the usecase ports (`OurInfoGateway`, `TrackRecordingGateway`, `UnitOfWork`, `ExternalInfoGateway`, `UserInfoGateway`, `AuthGateway`, `PlaylistRunGateway`, `SoundeoCheckStore`) separate business logic from persistence and Spotify; `TrackRecorder` is the single recording write path; the lane map holds the per-package detail and the layering guard.
 
 ### `frontend/` — React / Vite SPA
-**Purpose**: the browser screens — dashboard, label explorer, consolidation and the Spotify OAuth callback — over the backend's HTTP API.
+**Purpose**: the browser screens — dashboard, label explorer, consolidation, candidate confirmation, Soundeo and the Spotify OAuth callback — over the backend's HTTP API.
 **Map**: [`frontend/docs/code-map.md`](../frontend/docs/code-map.md)
 **Seam(s)**: `api/` is the only HTTP boundary, `pages/` owns the routed screens, and `lib/isrc.ts` is the one ISRC validation; the lane map holds the per-module detail.
 
@@ -46,7 +46,7 @@ Module → key files → seam index for the label-follower monorepo, plus the ap
 - `backend/src/main/kotlin/com/rafaelfo/labelfollower/application/Boot.kt` — Spring Boot `main()`; component-scans the whole package.
 - `backend/src/main/kotlin/com/rafaelfo/labelfollower/config/migration/Migrator.kt` — standalone `main()`; applies the Flyway migrations, run by `deploy/entrypoint.sh`.
 - `frontend/src/main.tsx` — mounts React with the QueryClient and the browser router.
-- `frontend/src/App.tsx` — the route table (`/`, `/introspect`, `/consolidate`, `/candidates`, `/callback`).
+- `frontend/src/App.tsx` — the route table (`/`, `/introspect`, `/consolidate`, `/candidates`, `/soundeo`, `/callback`).
 - `deploy/entrypoint.sh` — container boot: migrate, render the nginx config, start supervisord.
 - `deploy/supervisord.conf` — runs the API jar and nginx in one image.
 - `docker-compose.yml` — the local full stack (app image + MySQL) and the host port block.

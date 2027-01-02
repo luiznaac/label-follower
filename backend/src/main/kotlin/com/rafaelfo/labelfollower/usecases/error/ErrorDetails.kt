@@ -10,6 +10,7 @@ object ErrorDetails {
         TelemetryAttributes.RESOURCE_NOT_FOUND -> "The requested resource was not found."
         TelemetryAttributes.INVALID_ARGUMENT -> "The request contains an invalid argument."
         TelemetryAttributes.UNAUTHENTICATED -> "Authentication is required."
+        TelemetryAttributes.INSUFFICIENT_SCOPE -> "The Spotify connection is missing required scopes."
         TelemetryAttributes.PERMISSION_DENIED -> "Permission to perform this action was denied."
         TelemetryAttributes.CONFLICT -> "The request conflicts with the current state of the resource."
         TelemetryAttributes.UPSTREAM_ERROR -> "The upstream service failed to respond."

@@ -15,11 +15,16 @@ sealed class DomainException(
 class ResourceNotFoundException(cause: Throwable? = null) :
     DomainException(TelemetryAttributes.RESOURCE_NOT_FOUND, cause)
 
-class InvalidArgumentException(cause: Throwable? = null) :
-    DomainException(TelemetryAttributes.INVALID_ARGUMENT, cause)
+class InvalidArgumentException(
+    val field: String? = null,
+    cause: Throwable? = null,
+) : DomainException(TelemetryAttributes.INVALID_ARGUMENT, cause)
 
 open class UnauthenticatedException(cause: Throwable? = null) :
     DomainException(TelemetryAttributes.UNAUTHENTICATED, cause)
+
+class InsufficientScopeException(cause: Throwable? = null) :
+    DomainException(TelemetryAttributes.INSUFFICIENT_SCOPE, cause)
 
 class PermissionDeniedException(cause: Throwable? = null) :
     DomainException(TelemetryAttributes.PERMISSION_DENIED, cause)

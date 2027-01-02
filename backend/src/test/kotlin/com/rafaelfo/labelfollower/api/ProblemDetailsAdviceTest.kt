@@ -5,6 +5,7 @@ import com.rafaelfo.labelfollower.usecases.ConsolidateOutcomeError
 import com.rafaelfo.labelfollower.usecases.ConsolidateStage
 import com.rafaelfo.labelfollower.usecases.ConsolidateStatus
 import com.rafaelfo.labelfollower.usecases.error.ConflictException
+import com.rafaelfo.labelfollower.usecases.error.InsufficientScopeException
 import com.rafaelfo.labelfollower.usecases.error.InvalidArgumentException
 import com.rafaelfo.labelfollower.usecases.error.PartialFailureException
 import com.rafaelfo.labelfollower.usecases.error.PermissionDeniedException
@@ -44,6 +45,7 @@ class ProblemDetailsAdviceTest : DescribeSpec({
                 Triple("resource_not_found", 404, "Resource Not Found"),
                 Triple("invalid_argument", 400, "Invalid Argument"),
                 Triple("unauthenticated", 401, "Unauthenticated"),
+                Triple("insufficient_scope", 403, "Insufficient Scope"),
                 Triple("permission_denied", 403, "Permission Denied"),
                 Triple("conflict", 409, "Conflict"),
                 Triple("upstream_error", 502, "Upstream Error"),
@@ -66,6 +68,18 @@ class ProblemDetailsAdviceTest : DescribeSpec({
                 body["instance"].asString() shouldBe "/domain/$code"
                 body["code"].asString() shouldBe code
             }
+        }
+
+        it("carries the offending field extension on a field-targeted invalid argument") {
+            val harness = harness()
+
+            val response = harness.mockMvc.perform(get("/domain/invalid_argument_field"))
+                .andReturn().response
+
+            response.status shouldBe 400
+            val body = harness.mapper.readTree(response.contentAsString)
+            body["code"].asString() shouldBe "invalid_argument"
+            body["field"].asString() shouldBe "sourcePlaylistId"
         }
 
         it("carries the consolidation outcomes extension on a partial failure") {
@@ -204,7 +218,9 @@ private class AdviceTestController {
     fun domain(@PathVariable code: String): Nothing = throw when (code) {
         "resource_not_found" -> ResourceNotFoundException()
         "invalid_argument" -> InvalidArgumentException()
+        "invalid_argument_field" -> InvalidArgumentException(field = "sourcePlaylistId")
         "unauthenticated" -> UnauthenticatedException()
+        "insufficient_scope" -> InsufficientScopeException()
         "permission_denied" -> PermissionDeniedException()
         "conflict" -> ConflictException()
         "upstream_error" -> UpstreamErrorException()

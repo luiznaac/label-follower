@@ -40,6 +40,7 @@ object TelemetryAttributes {
     const val RESOURCE_NOT_FOUND = "resource_not_found"
     const val INVALID_ARGUMENT = "invalid_argument"
     const val UNAUTHENTICATED = "unauthenticated"
+    const val INSUFFICIENT_SCOPE = "insufficient_scope"
     const val PERMISSION_DENIED = "permission_denied"
     const val CONFLICT = "conflict"
     const val UPSTREAM_ERROR = "upstream_error"
