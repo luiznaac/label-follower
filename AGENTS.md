@@ -27,8 +27,9 @@ Two projects, one repo (layout borrowed from [shougong](https://github.com/luizn
 Surface: **HTTP + Browser**. The dependency-smoke manifest is
 [`docs/assets/dependency-smoke.json`](docs/assets/dependency-smoke.json); the bootstrap-only
 run story is [docs/runbooks/acceptance.md](docs/runbooks/acceptance.md), which boots MySQL, the
-in-repo Spotify stub ([`scripts/spotify-stub.mjs`](scripts/spotify-stub.mjs)), the API and the SPA
-on the project's ports without a real Spotify app or network.
+in-repo Spotify stub ([`scripts/spotify-stub.mjs`](scripts/spotify-stub.mjs)), the in-repo Soundeo
+stub ([`scripts/soundeo-stub.mjs`](scripts/soundeo-stub.mjs)), the API and the SPA on the project's
+ports without a real Spotify app or network.
 
 ## Releases
 
