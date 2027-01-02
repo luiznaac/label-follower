@@ -63,6 +63,26 @@ test("search requires the session cookie and returns the fixture tracklist rows"
   assert.doesNotMatch(empty.body, /trackitem/);
 });
 
+test("the acceptance journey fixture query returns the linked Soundeo track row", () => {
+  const stub = createStub();
+  const cookie = login(stub);
+
+  const found = call(stub, "GET", `/search?q=${encodeURIComponent("One Night Technogen")}`, {
+    headers: { cookie },
+  });
+  assert.equal(found.status, 200);
+  assert.match(
+    found.body,
+    /<a href="\/track\/fixture-1\.html">Technogen - One Night \(Original Mix\)<\/a>/,
+  );
+});
+
+test("the linked Soundeo track page is served for the acceptance link pill", () => {
+  const response = call(createStub(), "GET", "/track/fixture-1.html");
+  assert.equal(response.status, 200);
+  assert.match(response.body, /class="trackpage"/);
+});
+
 test("configured queries return an unparseable page without tracklist rows", () => {
   const stub = createStub({ unparseableQueries: ["Broken Lookup Broken Artist"] });
   const cookie = login(stub);

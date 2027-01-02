@@ -42,6 +42,9 @@ const REQUIRED_HTTP_INTENTS = [
   "status-after-revocation",
   "reconnect-spotify-exchange",
   "consolidate-partial-failure-502",
+  "soundeo-unconfigured-run-409",
+  "soundeo-config-duplicate-400",
+  "soundeo-config-unknown-playlist-400",
   "disconnect-spotify",
 ];
 const REQUIRED_BROWSER_INTENTS = [
@@ -67,6 +70,18 @@ const REQUIRED_BROWSER_INTENTS = [
   "follow-followed-row",
   "follow-refill",
   "follow-reresolve",
+  "soundeo-open",
+  "soundeo-unconfigured-hint",
+  "soundeo-modal-open",
+  "soundeo-fill-source",
+  "soundeo-fill-in",
+  "soundeo-fill-out",
+  "soundeo-save",
+  "soundeo-configured-summary",
+  "soundeo-run",
+  "soundeo-board-in-link",
+  "soundeo-board-out-row",
+  "soundeo-unresolved-tray",
 ];
 
 const SURFACES = ["HTTP", "Browser", "Terminal"];
@@ -134,14 +149,23 @@ test("the manifest runs HTTP intents in order before the Browser journey", () =>
 });
 
 test("the acceptance runbook keeps its boot order and injects the acceptance config", () => {
-  const order = ["mysql", "spotify-stub", "api", "web"].map((service) =>
+  const order = ["mysql", "spotify-stub", "soundeo-stub", "api", "web"].map((service) =>
     runbookText.indexOf(`## ${service}`),
   );
   assert.ok(
     order.every((index, position) => index !== -1 && (position === 0 || index > order[position - 1])),
-    "runbook services must appear in boot order mysql -> spotify-stub -> api -> web",
+    "runbook services must appear in boot order mysql -> spotify-stub -> soundeo-stub -> api -> web",
   );
   assert.match(runbookText, /CATALOG_WINDOW_ROLLING=P10Y/);
+  assert.match(runbookText, /SOUNDEO_BASE_URI=http:\/\/127\.0\.0\.1:8125/);
+  for (const fixture of [
+    "SOUNDEO_STUB_PORT=8125",
+    "SOUNDEO_STUB_UNPARSEABLE_QUERIES=[\"Broken Lookup Broken Artist\"]",
+    "SOUNDEO_EMAIL=dev-soundeo@example.test",
+    "SOUNDEO_PASSWORD=dev-soundeo-password",
+  ]) {
+    assert.ok(runbookText.includes(fixture), `runbook must inject ${fixture}`);
+  }
   const fixtures = /SPOTIFY_STUB_FIXTURES=(.+)/.exec(runbookText)?.[1] ?? "";
   assert.ok(fixtures.trim() !== "", "SPOTIFY_STUB_FIXTURES must arm the fault fixtures");
   for (const fixture of [

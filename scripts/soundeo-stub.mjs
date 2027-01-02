@@ -6,6 +6,7 @@
 //   GET  /login   the login form with a hidden CSRF token
 //   POST /login   accepts the dev fixture credentials and sets the `snd` session cookie
 //   GET  /search  returns a tracklist page for the fixture query, or an empty tracklist
+//   GET  /track/*.html  the linked Soundeo track page the result board links to
 //   GET  /health  a cheap readiness probe for the runbook
 //
 // The fixture pair is the dev-only credential the runbook injects as SOUNDEO_EMAIL /
@@ -77,6 +78,12 @@ export function createStub({
     );
   }
 
+  function trackPage() {
+    return html(
+      '<!doctype html><html><body><div class="trackpage">Soundeo track fixture</div></body></html>',
+    );
+  }
+
   function handleLogin({ body }) {
     const submittedEmail = formValue(body, "email");
     const submittedPassword = formValue(body, "password");
@@ -125,6 +132,7 @@ export function createStub({
     if (pathname === "/login" && verb === "GET") return loginForm();
     if (pathname === "/login" && verb === "POST") return handleLogin({ body });
     if (pathname === "/search" && verb === "GET") return handleSearch({ headers, searchParams });
+    if (verb === "GET" && /^\/track\/.+\.html$/.test(pathname)) return trackPage();
     return json(404, { error: "not found" });
   }
 

@@ -44,7 +44,7 @@ node --test tools/dependabot/*.test.mjs
 node --test scripts/*.test.mjs
 ```
 
-`npm run check` is the canonical all-checks command: backend detekt and the test suite, the frontend typecheck, lint and tests, then the production build. `npm run be:check`, `npm run be:integration` and `npm run be:test` need Docker for Testcontainers; `npm run be:unit` is the Docker-free lane. `node --test tools/dependabot/*.test.mjs` covers the vendored dependency-update policy under `tools/dependabot/`; `node --test scripts/*.test.mjs` covers the in-repo Spotify stub used by offline acceptance.
+`npm run check` is the canonical all-checks command: backend detekt and the test suite, the frontend typecheck, lint and tests, then the production build. `npm run be:check`, `npm run be:integration` and `npm run be:test` need Docker for Testcontainers; `npm run be:unit` is the Docker-free lane. `node --test tools/dependabot/*.test.mjs` covers the vendored dependency-update policy under `tools/dependabot/`; `node --test scripts/*.test.mjs` covers the in-repo Spotify and Soundeo stubs used by offline acceptance.
 
 ## How it fits
 
@@ -75,7 +75,7 @@ The backend owns the Spotify integration, the label and track store, and the pla
 - [Observability contract](backend/docs/observability.md) — open it before adding or changing anything that emits telemetry.
 - [Spotify app runbook](docs/runbooks/spotify-app.md) — open it when creating the Spotify app, setting the redirect URI or rotating the client secret.
 - [Soundeo runbook](docs/runbooks/soundeo.md) — open it when configuring the Soundeo session credentials, overriding the base URI or checking the lookup's posture.
-- [Acceptance runbook](docs/runbooks/acceptance.md) — open it to boot the stack offline (MySQL, Spotify stub, API, SPA) for the [dependency-smoke manifest](docs/assets/dependency-smoke.json).
+- [Acceptance runbook](docs/runbooks/acceptance.md) — open it to boot the stack offline (MySQL, Spotify stub, Soundeo stub, API, SPA) for the [dependency-smoke manifest](docs/assets/dependency-smoke.json).
 - [Repo page runbook](docs/runbooks/repo-page.md) — open it when the description, topics or social preview need to follow the primary screen.
 - [Decision records](docs/adr/) — open them when a hard-to-reverse choice needs its rationale.
 
