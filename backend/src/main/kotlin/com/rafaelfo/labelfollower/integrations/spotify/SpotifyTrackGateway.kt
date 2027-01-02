@@ -3,6 +3,7 @@ package com.rafaelfo.labelfollower.integrations.spotify
 import com.rafaelfo.labelfollower.integrations.httputils.parsedBody
 import com.rafaelfo.labelfollower.integrations.spotify.models.SpotifyTrack
 import com.rafaelfo.labelfollower.integrations.spotify.responses.SearchResponse
+import com.rafaelfo.labelfollower.usecases.error.ResourceNotFoundException
 import org.springframework.stereotype.Component
 
 @Component
@@ -26,6 +27,19 @@ class SpotifyTrackGateway(
         }.parsedBody<SearchResponse>()
 
         return response.tracks?.items.nonNullElements().firstOrNull()
+    }
+
+    fun findTrackById(trackId: String): SpotifyTrack? = try {
+        spotifyAuth.withToken { token ->
+            spotifyHttpClient.get(
+                url = spotifyConfig.apiUri,
+                path = "v1/tracks/$trackId",
+                headers = mapOf("Authorization" to "Bearer $token"),
+                notFoundIsResourceNotFound = true,
+            )
+        }.parsedBody<SpotifyTrack>()
+    } catch (expected: ResourceNotFoundException) {
+        null
     }
 
     fun findTracksById(trackIds: Set<String>): Set<SpotifyTrack> = trackIds.chunked(TRACK_IDS_MAX)

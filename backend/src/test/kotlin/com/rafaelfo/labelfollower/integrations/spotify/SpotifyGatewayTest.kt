@@ -321,6 +321,7 @@ class SpotifyGatewayTest : StringSpec({
                 artistIds = setOf("album-artist", "artist-featured-track", "artist-track-1"),
                 copyrights = setOf("℗ 2023 Awesome", "© 2023 Awesome Publishing"),
             ),
+            artists = listOf("Artist track-1"),
         )
 
         verify(exactly = 1) {
@@ -335,6 +336,47 @@ class SpotifyGatewayTest : StringSpec({
         every { spotifyTrackGateway.findTrackBy(isrc) } returns null
 
         gateway.findTrackBy(isrc) shouldBe null
+
+        verify(exactly = 0) {
+            spotifyAlbumGateway.findAlbumBy(any())
+        }
+    }
+
+    "should look up a track by Spotify id with its album label evidence" {
+        val trackId = "4uLU6hMCjMI75M1A2tKUQC"
+        val track = spotifyTrack(id = trackId, isrc = "ISRC-1")
+        val album = spotifyAlbum(
+            id = "album-1",
+            releaseDate = "2023-06-01",
+            label = "Awesome Records",
+            copyrights = listOf(SpotifyCopyrights(text = "℗ 2023 Awesome", type = "P")),
+            tracks = listOf(spotifyTrack(id = "featured-track")),
+        )
+
+        every { spotifyTrackGateway.findTrackById(trackId) } returns track
+        every { spotifyAlbumGateway.findAlbumBy(track) } returns album
+
+        gateway.findTrackBySpotifyId(trackId) shouldBe TrackLookup(
+            track = Track(name = "Track $trackId", isrc = "ISRC-1", spotifyId = trackId),
+            label = Label.seed(
+                reportedLabel = "Awesome Records",
+                copyrights = setOf("℗ 2023 Awesome"),
+                ownerKeys = setOf("awesome"),
+                artistIds = setOf("artist-featured-track", "artist-$trackId"),
+            ),
+            artists = listOf("Artist $trackId"),
+        )
+
+        verify(exactly = 1) {
+            spotifyTrackGateway.findTrackById(trackId)
+            spotifyAlbumGateway.findAlbumBy(track)
+        }
+    }
+
+    "should return null when the Spotify track-id lookup finds no track" {
+        every { spotifyTrackGateway.findTrackById("missing") } returns null
+
+        gateway.findTrackBySpotifyId("missing") shouldBe null
 
         verify(exactly = 0) {
             spotifyAlbumGateway.findAlbumBy(any())

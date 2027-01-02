@@ -106,6 +106,8 @@ class IsrcEndpointsTest : DescribeSpec({
             object : ExternalInfoGateway {
                 override fun findTrackBy(isrc: String): TrackLookup? = null
 
+                override fun findTrackBySpotifyId(spotifyId: String): TrackLookup? = null
+
                 override fun searchAlbums(label: Label, interval: CatalogInterval): Set<Album> =
                     emptySet()
 
