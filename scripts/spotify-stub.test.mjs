@@ -865,10 +865,12 @@ test("configured fixture playlists expose seeded items and support removing them
   assert.equal(items.status, 200);
   assert.deepEqual(
     items.json.items.map((item) => item.track.id),
-    ["fixture-soundeo", "fixture-outside"],
+    ["fixture-soundeo", "fixture-outside", "fixture-unresolved"],
   );
   assert.equal(items.json.items[0].track.name, "One Night");
   assert.deepEqual(items.json.items[0].track.artists, [{ name: "Technogen" }]);
+  assert.equal(items.json.items[2].track.name, "Broken Lookup");
+  assert.deepEqual(items.json.items[2].track.artists, [{ name: "Broken Artist" }]);
 
   const removed = call(stub, "DELETE", `/v1/playlists/${sourceId}/items`, {
     headers: JSON_HEADERS,
@@ -878,6 +880,6 @@ test("configured fixture playlists expose seeded items and support removing them
   const after = call(stub, "GET", `/v1/playlists/${sourceId}/items`, { headers: BEARER });
   assert.deepEqual(
     after.json.items.map((item) => item.track.id),
-    ["fixture-outside"],
+    ["fixture-outside", "fixture-unresolved"],
   );
 });

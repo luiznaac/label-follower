@@ -94,6 +94,9 @@ class SoundeoChecker(
         } catch (expected: SoundeoUnavailableException) {
             soundeoCheckStore.markRunFailed(run.id)
             throw expected
+        } catch (expected: PermissionDeniedException) {
+            soundeoCheckStore.releaseClaim(run.id)
+            throw InsufficientScopeException(expected)
         } catch (expected: Exception) {
             soundeoCheckStore.releaseClaim(run.id)
             throw expected
@@ -188,6 +191,12 @@ class SoundeoChecker(
             soundeoCheckStore.recordOutcome(runId, added)
             userInfoGateway.removeTrackIds(config.sourcePlaylistId, listOf(track.spotifyId))
             soundeoCheckStore.recordOutcome(runId, added.copy(removedFromSource = true))
+        } catch (expected: UnauthenticatedException) {
+            throw expected
+        } catch (expected: InsufficientScopeException) {
+            throw expected
+        } catch (expected: PermissionDeniedException) {
+            throw expected
         } catch (expected: DomainException) {
             soundeoCheckStore.recordOutcome(
                 runId,

@@ -10,6 +10,7 @@ import com.rafaelfo.labelfollower.models.SoundeoTrackOutcome
 import com.rafaelfo.labelfollower.models.TrackSearchRow
 import com.rafaelfo.labelfollower.usecases.error.ConflictException
 import com.rafaelfo.labelfollower.usecases.error.InsufficientScopeException
+import com.rafaelfo.labelfollower.usecases.error.PermissionDeniedException
 import com.rafaelfo.labelfollower.usecases.error.SoundeoNotConfiguredException
 import com.rafaelfo.labelfollower.usecases.error.SoundeoUnavailableException
 import com.rafaelfo.labelfollower.usecases.error.UnauthenticatedException
@@ -20,6 +21,7 @@ import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
 import io.mockk.Runs
 import io.mockk.clearMocks
 import io.mockk.every
@@ -222,6 +224,207 @@ class SoundeoCheckerRunTest : StringSpec({
         failed.outcome shouldBe SoundeoOutcome.UNRESOLVED
         failed.reason shouldBe "upstream_error"
         events shouldContainExactly listOf("add:$notInSoundeoId:track-out", "remove:$sourceId:track-out")
+    }
+
+    "does not add a failed track to the not-in-Soundeo destination and leaves its source entry intact" {
+        every { userInfoGateway.getPlaylistTracks(sourceId) } returns listOf(trackOut)
+        every { userInfoGateway.addTrackIds(notInSoundeoId, listOf("track-out")) } throws UpstreamErrorException()
+        stubSearch("Missing Song", "Other Artist", emptyList())
+
+        val result = checker.runCheck()
+
+        val failed = result.outcomes.single()
+        failed.outcome shouldBe SoundeoOutcome.UNRESOLVED
+        failed.reason shouldBe "upstream_error"
+        failed.addedToDestination shouldBe false
+        failed.removedFromSource shouldBe false
+        events.shouldBeEmpty()
+        result.counts.unresolved shouldBe 1
+    }
+
+    "records a source remove failure after a successful add as unresolved and reconciles on retry" {
+        val destinationTracks = mutableMapOf<String, MutableSet<String>>()
+        every { userInfoGateway.readPlaylistTrackIds(any()) } answers {
+            destinationTracks[firstArg()].orEmpty().toSet()
+        }
+        every { userInfoGateway.addTrackIds(any(), any()) } answers {
+            events += "add:${firstArg<String>()}:${secondArg<List<String>>().joinToString(",")}"
+            destinationTracks.getOrPut(firstArg()) { mutableSetOf() } += secondArg<List<String>>()
+        }
+        var failRemove = true
+        every { userInfoGateway.removeTrackIds(any(), any()) } answers {
+            events += "remove:${firstArg<String>()}:${secondArg<List<String>>().joinToString(",")}"
+            if (failRemove) throw UpstreamErrorException()
+        }
+        every { userInfoGateway.getPlaylistTracks(sourceId) } returns listOf(trackIn)
+        stubSearch(
+            "One Night",
+            "Technogen",
+            listOf(
+                TrackSearchRow(
+                    artistLine = "Technogen",
+                    title = "One Night",
+                    url = "https://soundeo.example/track/1.html",
+                ),
+            ),
+        )
+
+        val first = checker.runCheck()
+
+        val failed = first.outcomes.single()
+        failed.outcome shouldBe SoundeoOutcome.UNRESOLVED
+        failed.reason shouldBe "upstream_error"
+        failed.addedToDestination shouldBe true
+        failed.removedFromSource shouldBe false
+        destinationTracks[inSoundeoId] shouldBe setOf("track-in")
+        events shouldContainExactly listOf("add:$inSoundeoId:track-in", "remove:$sourceId:track-in")
+
+        events.clear()
+        failRemove = false
+
+        val retry = checker.runCheck()
+
+        retry.id shouldNotBe first.id
+        retry.status shouldBe SoundeoRunStatus.COMPLETE
+        val reconciled = retry.outcomes.single()
+        reconciled.outcome shouldBe SoundeoOutcome.IN_SOUNDEO
+        reconciled.removedFromSource.shouldBeTrue()
+        destinationTracks[inSoundeoId] shouldBe setOf("track-in")
+        events shouldContainExactly listOf("remove:$sourceId:track-in")
+    }
+
+    "retries an unresolved track left in the source on a rerun after the run completed" {
+        every { userInfoGateway.getPlaylistTracks(sourceId) } returns listOf(trackUnresolved)
+        every { searchGateway.search("Broken Lookup", "Broken Artist") } returnsMany listOf(
+            TrackSearchResult.Failed(TrackSearchFailure.TRANSPORT_FAILURE),
+            TrackSearchResult.Found(
+                listOf(
+                    TrackSearchRow(
+                        artistLine = "Broken Artist",
+                        title = "Broken Lookup",
+                        url = "https://soundeo.example/track/9.html",
+                    ),
+                ),
+            ),
+        )
+
+        val first = checker.runCheck()
+
+        first.outcomes.single().outcome shouldBe SoundeoOutcome.UNRESOLVED
+        first.outcomes.single().reason shouldBe "transport_failure"
+        events.shouldBeEmpty()
+
+        events.clear()
+
+        val rerun = checker.runCheck()
+
+        rerun.id shouldNotBe first.id
+        rerun.status shouldBe SoundeoRunStatus.COMPLETE
+        rerun.counts.inSoundeo shouldBe 1
+        rerun.counts.unresolved shouldBe 0
+        rerun.outcomes.single().outcome shouldBe SoundeoOutcome.IN_SOUNDEO
+        rerun.outcomes.single().removedFromSource.shouldBeTrue()
+        events shouldContainExactly listOf(
+            "add:$inSoundeoId:track-unresolved",
+            "remove:$sourceId:track-unresolved",
+        )
+    }
+
+    "resumes an interrupted run, skipping moved tracks and finishing a half-moved one without duplicating" {
+        val open = store.seedOpenRun(claimedAt = LocalDateTime.now().minusHours(3))
+        val movedTrack = PlaylistTrack("track-moved", "Moved Song", listOf("Artist"))
+        val halfTrack = PlaylistTrack("track-half", "Half Song", listOf("Artist"))
+        store.recordOutcome(
+            open.id,
+            SoundeoTrackOutcome(
+                spotifyId = movedTrack.spotifyId,
+                name = movedTrack.name,
+                artists = movedTrack.artists,
+                outcome = SoundeoOutcome.IN_SOUNDEO,
+                soundeoUrl = "https://soundeo.example/track/moved.html",
+                reason = null,
+                addedToDestination = true,
+                removedFromSource = true,
+            ),
+        )
+        store.recordOutcome(
+            open.id,
+            SoundeoTrackOutcome(
+                spotifyId = halfTrack.spotifyId,
+                name = halfTrack.name,
+                artists = halfTrack.artists,
+                outcome = SoundeoOutcome.IN_SOUNDEO,
+                soundeoUrl = "https://soundeo.example/track/half.html",
+                reason = null,
+                addedToDestination = true,
+                removedFromSource = false,
+            ),
+        )
+        every { userInfoGateway.getPlaylistTracks(sourceId) } returns listOf(halfTrack)
+        every { userInfoGateway.readPlaylistTrackIds(inSoundeoId) } returns setOf(
+            movedTrack.spotifyId,
+            halfTrack.spotifyId,
+        )
+
+        val result = checker.runCheck()
+
+        result.id shouldBe open.id
+        result.status shouldBe SoundeoRunStatus.COMPLETE
+        result.counts.inSoundeo shouldBe 2
+        result.outcomes.single { it.spotifyId == movedTrack.spotifyId }.removedFromSource.shouldBeTrue()
+        result.outcomes.single { it.spotifyId == halfTrack.spotifyId }.removedFromSource.shouldBeTrue()
+        events shouldContainExactly listOf("remove:$sourceId:track-half")
+        verify(exactly = 0) {
+            searchGateway.search(any(), any())
+            userInfoGateway.addTrackIds(any(), any())
+        }
+    }
+
+    "fails the run and releases the claim when the Spotify login expires during a move" {
+        every { userInfoGateway.getPlaylistTracks(sourceId) } returns listOf(trackIn)
+        every { userInfoGateway.addTrackIds(inSoundeoId, listOf("track-in")) } throws UnauthenticatedException()
+        stubSearch(
+            "One Night",
+            "Technogen",
+            listOf(
+                TrackSearchRow(
+                    artistLine = "Technogen",
+                    title = "One Night",
+                    url = "https://soundeo.example/track/1.html",
+                ),
+            ),
+        )
+
+        shouldThrow<UnauthenticatedException> { checker.runCheck() }
+
+        events.shouldBeEmpty()
+        val run = store.runs.single()
+        run.status shouldBe SoundeoRunStatus.OPEN
+        run.claimedAt shouldBe null
+        verify(exactly = 0) { telemetry.recordCompleted(any()) }
+    }
+
+    "maps a forbidden Spotify move to the reconnect-prompting scope failure" {
+        every { userInfoGateway.getPlaylistTracks(sourceId) } returns listOf(trackIn)
+        every { userInfoGateway.addTrackIds(inSoundeoId, listOf("track-in")) } throws PermissionDeniedException()
+        stubSearch(
+            "One Night",
+            "Technogen",
+            listOf(
+                TrackSearchRow(
+                    artistLine = "Technogen",
+                    title = "One Night",
+                    url = "https://soundeo.example/track/1.html",
+                ),
+            ),
+        )
+
+        shouldThrow<InsufficientScopeException> { checker.runCheck() }
+
+        events.shouldBeEmpty()
+        val run = store.runs.single()
+        run.status shouldBe SoundeoRunStatus.OPEN
+        run.claimedAt shouldBe null
     }
 
     "rejects a run while a live run claim is in flight with a conflict before touching Soundeo" {

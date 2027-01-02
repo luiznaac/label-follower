@@ -14,6 +14,10 @@ class SoundeoConfigTest : StringSpec({
         config.baseUri shouldBe "https://soundeo.com"
     }
 
+    "builds the Soundeo client to retry stale pooled connections" {
+        soundeoOkHttpClient().retryOnConnectionFailure shouldBe true
+    }
+
     "reads the credentials and base URI override from the environment" {
         val environment = MockEnvironment()
             .withProperty("SOUNDEO_EMAIL", "dev@soundeo.test")

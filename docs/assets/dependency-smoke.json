@@ -189,6 +189,41 @@
       "expect": { "status": 200 }
     },
     {
+      "id": "soundeo-unconfigured-run-409",
+      "surface": "HTTP",
+      "intent": "POST http://127.0.0.1:8121/api/soundeo/run while no Soundeo playlist configuration exists returns 409 with ProblemDetail code soundeo_not_configured",
+      "anchor": { "method": "POST", "path": "/api/soundeo/run" },
+      "expect": { "status": 409 }
+    },
+    {
+      "id": "soundeo-config-duplicate-400",
+      "surface": "HTTP",
+      "intent": "PUT http://127.0.0.1:8121/api/soundeo/config with the source playlist repeated as the in-Soundeo destination returns 400 with ProblemDetail code invalid_argument naming inSoundeoPlaylistId",
+      "anchor": { "method": "PUT", "path": "/api/soundeo/config" },
+      "expect": { "status": 400 },
+      "action": {
+        "body": {
+          "sourcePlaylistId": "4pX2kL9sQe7mN1vT8wYb3C",
+          "inSoundeoPlaylistId": "4pX2kL9sQe7mN1vT8wYb3C",
+          "notInSoundeoPlaylistId": "2sW8cV4gT1yH6uJ3zXaN7m"
+        }
+      }
+    },
+    {
+      "id": "soundeo-config-unknown-playlist-400",
+      "surface": "HTTP",
+      "intent": "PUT http://127.0.0.1:8121/api/soundeo/config with an unknown not-in-Soundeo playlist id returns 400 with ProblemDetail code invalid_argument naming notInSoundeoPlaylistId",
+      "anchor": { "method": "PUT", "path": "/api/soundeo/config" },
+      "expect": { "status": 400 },
+      "action": {
+        "body": {
+          "sourcePlaylistId": "4pX2kL9sQe7mN1vT8wYb3C",
+          "inSoundeoPlaylistId": "7rB5nM3dF6hJ2kP9xQwZ4e",
+          "notInSoundeoPlaylistId": "aaaaaaaaaaaaaaaaaaaaaa"
+        }
+      }
+    },
+    {
       "id": "disconnect-spotify",
       "surface": "HTTP",
       "intent": "DELETE http://127.0.0.1:8121/api/auth/spotify returns 200 and resets the backend to not-connected",
@@ -508,10 +543,148 @@
       }
     },
     {
+      "id": "soundeo-open",
+      "surface": "Browser",
+      "intent": "navigating to the Soundeo screen renders the Triagem Soundeo page with the run blocked until the playlists are configured",
+      "anchor": { "by": "testid", "testid": "follow-title" },
+      "expect": { "visible": true },
+      "action": {
+        "type": "navigate",
+        "url": "http://127.0.0.1:8121/soundeo"
+      },
+      "after": {
+        "anchor": { "by": "testid", "testid": "soundeo-run-button" },
+        "expect": { "visible": true, "enabled": false, "text": "Rodar triagem" }
+      }
+    },
+    {
+      "id": "soundeo-unconfigured-hint",
+      "surface": "Browser",
+      "intent": "the unconfigured Soundeo page explains that the playlists must be configured first",
+      "anchor": { "by": "testid", "testid": "soundeo-unconfigured" },
+      "expect": { "visible": true, "text": "Configure as playlists antes de rodar a triagem." }
+    },
+    {
+      "id": "soundeo-modal-open",
+      "surface": "Browser",
+      "intent": "opening the playlist configuration modal shows the three fields",
+      "anchor": { "by": "role", "role": "button", "name": "Configurar playlists" },
+      "expect": { "visible": true, "enabled": true },
+      "action": { "type": "click" },
+      "after": {
+        "anchor": { "by": "label", "label": "Origem" },
+        "expect": { "visible": true, "enabled": true }
+      }
+    },
+    {
+      "id": "soundeo-fill-source",
+      "surface": "Browser",
+      "intent": "pasting the stub source playlist id resolves its live Spotify name and track count",
+      "anchor": { "by": "label", "label": "Origem" },
+      "expect": { "visible": true, "enabled": true },
+      "action": { "type": "fill", "value": "4pX2kL9sQe7mN1vT8wYb3C" },
+      "after": {
+        "anchor": { "by": "testid", "testid": "soundeo-status-source" },
+        "expect": { "visible": true, "text": "✓ pick · 132 faixas" }
+      }
+    },
+    {
+      "id": "soundeo-fill-in",
+      "surface": "Browser",
+      "intent": "pasting the stub in-Soundeo destination id resolves its live Spotify name and track count",
+      "anchor": { "by": "label", "label": "No Soundeo" },
+      "expect": { "visible": true, "enabled": true },
+      "action": { "type": "fill", "value": "7rB5nM3dF6hJ2kP9xQwZ4e" },
+      "after": {
+        "anchor": { "by": "testid", "testid": "soundeo-status-inSoundeo" },
+        "expect": { "visible": true, "text": "✓ in soundeo · 57 faixas" }
+      }
+    },
+    {
+      "id": "soundeo-fill-out",
+      "surface": "Browser",
+      "intent": "pasting the stub not-in-Soundeo destination id resolves its live Spotify name and track count",
+      "anchor": { "by": "label", "label": "Fora do Soundeo" },
+      "expect": { "visible": true, "enabled": true },
+      "action": { "type": "fill", "value": "2sW8cV4gT1yH6uJ3zXaN7m" },
+      "after": {
+        "anchor": { "by": "testid", "testid": "soundeo-status-notInSoundeo" },
+        "expect": { "visible": true, "text": "✓ not in soundeo · 75 faixas" }
+      }
+    },
+    {
+      "id": "soundeo-save",
+      "surface": "Browser",
+      "intent": "saving the three resolved and distinct playlists closes the modal and confirms the save",
+      "anchor": { "by": "role", "role": "button", "name": "Salvar playlists" },
+      "expect": { "visible": true, "enabled": true },
+      "action": { "type": "click" },
+      "after": {
+        "anchor": { "by": "testid", "testid": "soundeo-saved" },
+        "expect": { "visible": true, "text": "Playlists salvas." }
+      }
+    },
+    {
+      "id": "soundeo-configured-summary",
+      "surface": "Browser",
+      "intent": "the configured playlists summary row shows all three stub-resolved playlist names",
+      "anchor": {
+        "by": "css",
+        "selector": "section:has(span[data-testid='soundeo-summary-source']:has-text('pick')):has(span[data-testid='soundeo-summary-inSoundeo']:has-text('in soundeo')):has(span[data-testid='soundeo-summary-notInSoundeo']:has-text('not in soundeo'))"
+      },
+      "expect": { "visible": true }
+    },
+    {
+      "id": "soundeo-run",
+      "surface": "Browser",
+      "intent": "running the Soundeo check against the stubs renders the result board",
+      "anchor": { "by": "testid", "testid": "soundeo-run-button" },
+      "expect": { "visible": true, "enabled": true, "text": "Rodar triagem" },
+      "action": { "type": "click" },
+      "timeout_ms": 30000,
+      "after": {
+        "anchor": { "by": "testid", "testid": "soundeo-result-board" },
+        "expect": { "visible": true }
+      }
+    },
+    {
+      "id": "soundeo-board-in-link",
+      "surface": "Browser",
+      "intent": "the No Soundeo column row carries a clickable Soundeo link pill pointing at the stub track page",
+      "anchor": {
+        "by": "css",
+        "selector": "li[data-testid='soundeo-in-row'] a[href='http://127.0.0.1:8125/track/fixture-1.html']:has-text('Abrir no Soundeo')"
+      },
+      "expect": { "visible": true }
+    },
+    {
+      "id": "soundeo-board-out-row",
+      "surface": "Browser",
+      "intent": "the Fora do Soundeo column lists the confirmed miss track",
+      "anchor": {
+        "by": "css",
+        "selector": "li[data-testid='soundeo-out-row']:has-text('Missing Song'):has-text('Other Artist')"
+      },
+      "expect": { "visible": true }
+    },
+    {
+      "id": "soundeo-unresolved-tray",
+      "surface": "Browser",
+      "intent": "the amber unresolved tray lists the broken-lookup track with its artist, bounded reason and pick hint",
+      "anchor": {
+        "by": "css",
+        "selector": "[data-testid='soundeo-unresolved-tray']:has-text('As faixas não verificadas continuam na pick; rode de novo para tentar.'):has([data-testid='soundeo-unresolved-row']:has-text('Broken Lookup'):has-text('Broken Artist'):has-text('Resposta do Soundeo não pôde ser lida'))"
+      },
+      "expect": { "visible": true }
+    },
+    {
       "id": "consolidate-conflict-open",
       "surface": "Browser",
-      "intent": "returning to the consolidate screen after following Follow Fixture",
-      "anchor": { "by": "testid", "testid": "follow-button" },
+      "intent": "returning to the consolidate screen after the Soundeo check",
+      "anchor": {
+        "by": "css",
+        "selector": "[data-testid='soundeo-unresolved-tray']"
+      },
       "expect": { "visible": true },
       "action": {
         "type": "navigate",

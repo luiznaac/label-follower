@@ -4,6 +4,7 @@ import com.rafaelfo.labelfollower.integrations.httputils.instrumentedCallFactory
 import com.rafaelfo.labelfollower.integrations.httputils.outboundOkHttpClient
 import io.opentelemetry.api.OpenTelemetry
 import okhttp3.Call
+import okhttp3.OkHttpClient
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.core.env.Environment
@@ -34,12 +35,15 @@ class SoundeoConfiguration(
     private fun soundeoCallFactory(openTelemetry: OpenTelemetry): Call.Factory =
         instrumentedCallFactory(
             openTelemetry = openTelemetry,
-            client = outboundOkHttpClient().newBuilder()
-                .followRedirects(false)
-                .followSslRedirects(false)
-                .build(),
+            client = soundeoOkHttpClient(),
         )
 }
+
+internal fun soundeoOkHttpClient(): OkHttpClient = outboundOkHttpClient().newBuilder()
+    .followRedirects(false)
+    .followSslRedirects(false)
+    .retryOnConnectionFailure(true)
+    .build()
 
 data class SoundeoConfig(
     val email: String?,

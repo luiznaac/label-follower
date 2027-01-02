@@ -171,6 +171,41 @@ class SoundeoGatewayTest : StringSpec({
         }
     }
 
+    "establishes a fresh session in ensureAvailable even after a previous search" {
+        withHarness { harness ->
+            harness.server.enqueueAll(
+                htmlResponse("login-form.html"),
+                loginSuccess("session-1"),
+                htmlResponse("search-empty.html"),
+                htmlResponse("login-form.html"),
+                loginSuccess("session-2"),
+                htmlResponse("search-empty.html"),
+            )
+
+            harness.gateway.search("Missing", "Technogen") shouldBe TrackSearchResult.Found(emptyList())
+            harness.gateway.ensureAvailable()
+            harness.gateway.search("Missing", "Technogen") shouldBe TrackSearchResult.Found(emptyList())
+
+            harness.server.requestCount shouldBe 6
+            repeat(3) { harness.server.takeRequest() }
+            harness.server.takeRequest().path shouldBe "/login"
+            harness.server.takeRequest().method shouldBe "POST"
+            harness.server.takeRequest().getHeader("Cookie") shouldBe "snd=session-2"
+        }
+    }
+
+    "fails loudly with soundeo_unavailable when ensureAvailable's login is rejected" {
+        withHarness { harness ->
+            harness.server.enqueueAll(
+                htmlResponse("login-form.html"),
+                htmlResponse("login-form.html"),
+            )
+
+            shouldThrow<SoundeoUnavailableException> { harness.gateway.ensureAvailable() }
+            harness.server.requestCount shouldBe 2
+        }
+    }
+
     "returns an empty row list for an empty results page" {
         withHarness { harness ->
             harness.server.enqueueAll(

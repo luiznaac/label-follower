@@ -6,6 +6,7 @@
 //   GET  /login   the login form with a hidden CSRF token
 //   POST /login   accepts the dev fixture credentials and sets the `snd` session cookie
 //   GET  /search  returns a tracklist page for the fixture query, or an empty tracklist
+//   GET  /track/*.html  the linked Soundeo track page the result board links to
 //   GET  /health  a cheap readiness probe for the runbook
 //
 // The fixture pair is the dev-only credential the runbook injects as SOUNDEO_EMAIL /
@@ -28,6 +29,8 @@ export const DEFAULT_ROWS_BY_QUERY = {
     },
   ],
 };
+
+export const DEFAULT_UNPARSEABLE_QUERIES = [];
 
 function html(body) {
   return {
@@ -54,6 +57,7 @@ export function createStub({
   email = DEFAULT_EMAIL,
   password = DEFAULT_PASSWORD,
   rowsByQuery = DEFAULT_ROWS_BY_QUERY,
+  unparseableQueries = DEFAULT_UNPARSEABLE_QUERIES,
 } = {}) {
   const validSessions = new Set();
   let sessionSequence = 0;
@@ -71,6 +75,12 @@ export function createStub({
         "</form>",
         "</body></html>",
       ].join("\n"),
+    );
+  }
+
+  function trackPage() {
+    return html(
+      '<!doctype html><html><body><div class="trackpage">Soundeo track fixture</div></body></html>',
     );
   }
 
@@ -102,6 +112,9 @@ export function createStub({
       return { status: 302, headers: { location: "/login" }, body: "" };
     }
     const query = searchParams.get("q") ?? "";
+    if (unparseableQueries.includes(query)) {
+      return html("<html><body><p>unexpected layout</p></body></html>");
+    }
     const rows = rowsByQuery[query] ?? [];
     const items = rows
       .map(
@@ -119,6 +132,7 @@ export function createStub({
     if (pathname === "/login" && verb === "GET") return loginForm();
     if (pathname === "/login" && verb === "POST") return handleLogin({ body });
     if (pathname === "/search" && verb === "GET") return handleSearch({ headers, searchParams });
+    if (verb === "GET" && /^\/track\/.+\.html$/.test(pathname)) return trackPage();
     return json(404, { error: "not found" });
   }
 
@@ -147,10 +161,27 @@ export function createServer({ stub = createStub() } = {}) {
 }
 
 const isMain = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
+function parseUnparseableQueries(raw) {
+  if (raw == null || raw === "") return DEFAULT_UNPARSEABLE_QUERIES;
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new Error("SOUNDEO_STUB_UNPARSEABLE_QUERIES must be valid JSON");
+  }
+  if (!Array.isArray(parsed) || parsed.some((query) => typeof query !== "string")) {
+    throw new Error("SOUNDEO_STUB_UNPARSEABLE_QUERIES must be a JSON array of strings");
+  }
+  return parsed;
+}
+
 if (isMain) {
   const host = "127.0.0.1";
   const port = Number(process.env.SOUNDEO_STUB_PORT ?? DEFAULT_PORT);
-  createServer().listen(port, host, () => {
+  const stub = createStub({
+    unparseableQueries: parseUnparseableQueries(process.env.SOUNDEO_STUB_UNPARSEABLE_QUERIES),
+  });
+  createServer({ stub }).listen(port, host, () => {
     console.log(`soundeo-stub listening on http://${host}:${port}`);
   });
 }

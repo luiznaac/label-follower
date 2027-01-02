@@ -73,6 +73,7 @@ const DEFAULT_PLAYLISTS = [
     tracks: [
       { id: "fixture-soundeo", name: "One Night", artists: ["Technogen"] },
       { id: "fixture-outside", name: "Missing Song", artists: ["Other Artist"] },
+      { id: "fixture-unresolved", name: "Broken Lookup", artists: ["Broken Artist"] },
     ],
   },
   { id: "7rB5nM3dF6hJ2kP9xQwZ4e", name: "in soundeo", trackCount: 57 },

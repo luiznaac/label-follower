@@ -23,9 +23,20 @@ the manifest, never here; the runner owns its browser, so nothing here boots one
 - **Offline Soundeo**: the API's Soundeo session points at the in-repo Soundeo stub
   (`scripts/soundeo-stub.mjs`) through `SOUNDEO_BASE_URI`, with the dev-only fixture credentials
   `dev-soundeo@example.test` / `dev-soundeo-password` supplied as `SOUNDEO_EMAIL` /
-  `SOUNDEO_PASSWORD`. The stub logs in through
-  the login form, sets the `snd` session cookie and answers the fixture search queries with a
-  `tracklist` page.
+  `SOUNDEO_PASSWORD`. The stub logs in through the login form, sets the `snd` session cookie and
+  answers the fixture search queries with a `tracklist` page: the default fixture rows answer
+  `One Night Technogen` with a row linking `/track/fixture-1.html`, and the runbook arms
+  `SOUNDEO_STUB_UNPARSEABLE_QUERIES` with `Broken Lookup Broken Artist` so that query returns an
+  unparseable page instead of rows and the track lands in the unresolved tray.
+- **Soundeo journey fixtures**: the Soundeo Browser intents follow the follow journey, after the
+  Spotify account is reconnected by the Browser consent step; they drive the modal configuration,
+  the run and the result board, and the two-tab conflict journey runs after them. The Spotify stub
+  serves the three fixture playlists the modal resolves — source `pick` (`4pX2kL9sQe7mN1vT8wYb3C`)
+  carrying
+  `One Night`/Technogen, `Missing Song`/Other Artist and `Broken Lookup`/Broken Artist, in-Soundeo
+  destination `in soundeo` (`7rB5nM3dF6hJ2kP9xQwZ4e`) and not-in-Soundeo destination
+  `not in soundeo` (`2sW8cV4gT1yH6uJ3zXaN7m`) — and the Soundeo stub serves the linked
+  `/track/fixture-1.html` page.
 - **Offline Spotify**: the API's Spotify endpoints point at the in-repo stub
   (`scripts/spotify-stub.mjs`) through `SPOTIFY_AUTH_URI` and `SPOTIFY_API_URI`, and the SPA's
   consent redirect points at the stub through `VITE_SPOTIFY_AUTHORIZE_URL`. The stub accepts the
@@ -119,7 +130,7 @@ add-items response is held by the stub while tab 2 clicks consolidate and render
 | port  | `8125` |
 | stop  | `fuser -k 8125/tcp \|\| true` |
 | build | — |
-| env   | `SOUNDEO_STUB_PORT=8125` |
+| env   | `SOUNDEO_STUB_PORT=8125`<br>`SOUNDEO_STUB_UNPARSEABLE_QUERIES=["Broken Lookup Broken Artist"]` |
 | cwd   | `.` |
 
 ## api

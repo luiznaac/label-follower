@@ -12,6 +12,7 @@ The manual setup and accepted posture for the Soundeo lookup session. The comman
 
 - `SOUNDEO_BASE_URI` overrides the base URL (default `https://soundeo.com`) so a local stub can serve the login form and search pages without the live service.
 - Searches hit `GET /search?q=<base title> <artist>` page 1 only, paced at about one request per second.
+- Offline integration tests and acceptance use the in-repo stub (`scripts/soundeo-stub.mjs`, see the [acceptance runbook](acceptance.md)) through `SOUNDEO_BASE_URI`.
 
 ## Posture and limits
 
