@@ -10,12 +10,14 @@ class MigrationFilesTest : StringSpec({
     val v1 = File(MIGRATIONS_DIRECTORY, "V1__init.sql")
     val v2 = File(MIGRATIONS_DIRECTORY, "V2__soundeo_config.sql")
     val v3 = File(MIGRATIONS_DIRECTORY, "V3__add_label_playlist.sql")
+    val v4 = File(MIGRATIONS_DIRECTORY, "V4__soundeo_run.sql")
 
-    "db/migration holds the init, soundeo config and label playlist migrations" {
+    "db/migration holds the init, soundeo config, label playlist and soundeo run migrations" {
         File(MIGRATIONS_DIRECTORY).listFiles().orEmpty().map { it.name }.sorted() shouldContainExactly listOf(
             v1.name,
             v2.name,
             v3.name,
+            v4.name,
         )
     }
 

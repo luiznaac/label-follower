@@ -6,6 +6,7 @@ import com.rafaelfo.labelfollower.usecases.error.InvalidArgumentException
 import com.rafaelfo.labelfollower.usecases.error.PartialFailureException
 import com.rafaelfo.labelfollower.usecases.error.PermissionDeniedException
 import com.rafaelfo.labelfollower.usecases.error.ResourceNotFoundException
+import com.rafaelfo.labelfollower.usecases.error.SoundeoNotConfiguredException
 import com.rafaelfo.labelfollower.usecases.error.SoundeoUnavailableException
 import com.rafaelfo.labelfollower.usecases.error.UnauthenticatedException
 import com.rafaelfo.labelfollower.usecases.error.UpstreamErrorException
@@ -29,6 +30,7 @@ class ErrorTaxonomyTest : DescribeSpec({
                 UpstreamInvalidPayloadException(),
                 PartialFailureException(emptyList()),
                 SoundeoUnavailableException(),
+                SoundeoNotConfiguredException(),
             ).associate { ErrorTaxonomy.describe(it) to it.code }
 
             descriptors shouldBe mapOf(
@@ -92,6 +94,12 @@ class ErrorTaxonomyTest : DescribeSpec({
                     detail = "The Soundeo service is unavailable or its credentials were rejected.",
                     code = "soundeo_unavailable",
                 ) to "soundeo_unavailable",
+                ProblemDescriptor(
+                    status = 409,
+                    title = "Soundeo Not Configured",
+                    detail = "Configure the Soundeo playlists before running a check.",
+                    code = "soundeo_not_configured",
+                ) to "soundeo_not_configured",
             )
         }
     }

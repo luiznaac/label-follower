@@ -136,6 +136,36 @@ export interface SaveSoundeoConfigRequest {
   notInSoundeoPlaylistId: string;
 }
 
+export type SoundeoOutcome = "in_soundeo" | "not_in_soundeo" | "unresolved";
+
+export interface SoundeoTrackOutcome {
+  spotifyId: string;
+  name: string;
+  artists: string[];
+  outcome: SoundeoOutcome;
+  soundeoUrl: string | null;
+  reason: string | null;
+}
+
+export interface SoundeoRunCounts {
+  inSoundeo: number;
+  notInSoundeo: number;
+  unresolved: number;
+}
+
+/** POST /soundeo/run and the `run` member of GET /soundeo/run/latest. */
+export interface SoundeoRunResponse {
+  id: number;
+  status: "open" | "complete" | "failed";
+  counts: SoundeoRunCounts;
+  outcomes: SoundeoTrackOutcome[];
+}
+
+/** GET /soundeo/run/latest — `run` is null when no run has been persisted yet. */
+export interface SoundeoLatestRunResponse {
+  run: SoundeoRunResponse | null;
+}
+
 /** POST /auth/spotify/exchange */
 export interface ExchangeCodeRequest {
   code: string;

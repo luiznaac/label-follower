@@ -23,6 +23,14 @@ object TelemetryAttributes {
     const val RUN_RESUMED = "run.resumed"
     const val HEALTH_CHECK_FAILED = "health.check.failed"
     const val HEALTH_CHECK_RECOVERED = "health.check.recovered"
+    const val SOUNDEO_CHECK_COMPLETED = "soundeo.check.completed"
+    const val SOUNDEO_IN_SOUNDEO_COUNT = "soundeo.in_soundeo.count"
+    const val SOUNDEO_NOT_IN_SOUNDEO_COUNT = "soundeo.not_in_soundeo.count"
+    const val SOUNDEO_UNRESOLVED_COUNT = "soundeo.unresolved.count"
+    const val SOUNDEO_OUTCOME = "soundeo.outcome"
+    const val SOUNDEO_OUTCOME_IN_SOUNDEO = "in_soundeo"
+    const val SOUNDEO_OUTCOME_NOT_IN_SOUNDEO = "not_in_soundeo"
+    const val SOUNDEO_OUTCOME_UNRESOLVED = "unresolved"
     const val REQUEST_ID = "request.id"
     const val REQUEST_ID_HEADER = "X-Request-ID"
 
@@ -47,6 +55,7 @@ object TelemetryAttributes {
     const val UPSTREAM_INVALID_PAYLOAD = "upstream_invalid_payload"
     const val PARTIAL_FAILURE = "partial_failure"
     const val SOUNDEO_UNAVAILABLE = "soundeo_unavailable"
+    const val SOUNDEO_NOT_CONFIGURED = "soundeo_not_configured"
     const val DOMAIN_ERROR = "domain_error"
 
     const val SERVICE_NAME = "service.name"

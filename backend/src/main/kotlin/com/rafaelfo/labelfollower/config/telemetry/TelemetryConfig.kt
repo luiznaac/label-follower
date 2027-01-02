@@ -1,5 +1,6 @@
 package com.rafaelfo.labelfollower.config.telemetry
 
+import com.rafaelfo.labelfollower.usecases.SoundeoCheckTelemetry
 import com.rafaelfo.labelfollower.usecases.health.HealthTelemetry
 import io.opentelemetry.api.OpenTelemetry
 import io.opentelemetry.api.metrics.Meter
@@ -44,6 +45,9 @@ class TelemetryConfig(
 
     @Bean
     fun healthTelemetry(meter: Meter): HealthTelemetry = HealthTelemetry(meter)
+
+    @Bean
+    fun soundeoCheckTelemetry(meter: Meter): SoundeoCheckTelemetry = SoundeoCheckTelemetry(meter)
 
     @PreDestroy
     fun flush() {
