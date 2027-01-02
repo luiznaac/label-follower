@@ -30,11 +30,17 @@
 //                           reconnects.
 //   playlist-add-fail       playlist add-items returns a 500 envelope without Retry-After
 //   playlist-add-hold       holds a successful add-items response for holdMs (default 1000)
+//   playlist-gone           playlist add-items returns 404 as if the label playlist was deleted;
+//                           `label` matches the playlist's name and an optional `track` narrows the
+//                           trigger to an add that includes that track id or ISRC
 //   quota-exceeded          the next matching API call returns 429 with reason QUOTA_EXCEEDED
 //
 // The single fixture credential pair is the dev-only secret the acceptance runbook injects as
 // SPOTIFY_CLIENT_SECRET — it only ever works against this stub. Point the API at it with
 // SPOTIFY_AUTH_URI / SPOTIFY_API_URI and the SPA at it with VITE_SPOTIFY_AUTHORIZE_URL.
+//
+// The HTTP server holds idle keep-alive connections open for five minutes, matching the API's
+// OkHttp connection pool, so a reused pooled socket is never one the stub already closed.
 //
 // Zero dependencies. Run with: SPOTIFY_STUB_PORT=8124 node scripts/spotify-stub.mjs
 
@@ -49,6 +55,7 @@ export const AUTHORIZATION_CODE = "dev-authorization-code";
 export const SCOPE =
   "playlist-modify-public playlist-modify-private playlist-read-private playlist-read-collaborative";
 
+const KEEP_ALIVE_TIMEOUT_MS = 300000;
 const DEFAULT_EXPIRES_IN = 3600;
 const SHORT_LIVED_EXPIRES_IN = 1;
 const REFRESH_TOKEN_PREFIX = "dev-refresh-token";
@@ -76,14 +83,21 @@ const FIXTURE_NAMES = new Set([
   "refresh-invalid-grant",
   "playlist-add-fail",
   "playlist-add-hold",
+  "playlist-gone",
   "quota-exceeded",
 ]);
 const DEFAULT_FIXTURE_OPERATIONS = {
   "refresh-invalid-grant": "refresh_token",
   "playlist-add-fail": "playlist_add",
   "playlist-add-hold": "playlist_add",
+  "playlist-gone": "playlist_add",
 };
-const PLAYLIST_ADD_FIXTURES = ["playlist-add-fail", "playlist-add-hold", "quota-exceeded"];
+const PLAYLIST_ADD_FIXTURES = [
+  "playlist-add-fail",
+  "playlist-add-hold",
+  "playlist-gone",
+  "quota-exceeded",
+];
 const QUOTA_FIXTURES = ["quota-exceeded"];
 
 const DEFAULT_CATALOG = [
@@ -160,6 +174,34 @@ const DEFAULT_CATALOG = [
         release_date: "2023-11-01",
         tracks: [
           { id: "trk-fixture-3", name: "Fixture Label Vault Track", isrc: "USFIX2300003" },
+        ],
+      },
+    ],
+  },
+  {
+    name: "Arcane Music",
+    artistId: "artist-arcane",
+    artistName: "Arcane Artist",
+    albums: [
+      {
+        id: "album-arcane-1",
+        name: "Arcane Single",
+        release_date: "2023-12-01",
+        tracks: [{ id: "trk-arcane-1", name: "Arcane Track", isrc: "USARC2300001" }],
+      },
+    ],
+  },
+  {
+    name: "Fixture Label Encore",
+    artistId: "artist-fixture-encore",
+    artistName: "Fixture Label Encore Artist",
+    albums: [
+      {
+        id: "album-fixture-4",
+        name: "Fixture Label Encore Vol. 1",
+        release_date: "2024-01-05",
+        tracks: [
+          { id: "trk-fixture-4", name: "Fixture Label Encore Track", isrc: "USFIX2300004" },
         ],
       },
     ],
@@ -327,11 +369,21 @@ function normalizeFixtureEntry(entry, index) {
       throw new Error(`Fixture ${fixture} refresh token must be a non-empty string`);
     }
   }
+  const track = entry.track ?? null;
+  if (track !== null) {
+    if (fixture !== "playlist-gone") {
+      throw new Error(`Fixture ${fixture} does not accept a track target`);
+    }
+    if (typeof track !== "string" || track.trim() === "") {
+      throw new Error(`Fixture ${fixture} track must be a non-empty string`);
+    }
+  }
   const trigger = {
     fixture,
     operation: entry.operation ?? DEFAULT_FIXTURE_OPERATIONS[fixture] ?? null,
     label: entry.label ?? null,
     refreshToken,
+    track,
     holdMs,
     consumed: false,
   };
@@ -491,6 +543,19 @@ function labelMatches(designated, context) {
   return (context.playlistName ?? "").toLowerCase().includes(wanted);
 }
 
+function playlistNameMatches(designated, context) {
+  if (!context) return false;
+  return (context.playlistName ?? "").trim().toLowerCase() === designated.trim().toLowerCase();
+}
+
+function trackMatches(designated, context) {
+  const wanted = designated.trim().toLowerCase();
+  return (context?.tracks ?? []).some(
+    (track) =>
+      (track.id ?? "").toLowerCase() === wanted || (track.isrc ?? "").toLowerCase() === wanted,
+  );
+}
+
 export function createStub({
   clientId = DEFAULT_CLIENT_ID,
   clientSecret = DEFAULT_CLIENT_SECRET,
@@ -519,18 +584,31 @@ export function createStub({
   let playlistSequence = 0;
   let exchangeSequence = 0;
 
-  function matchesTrigger(trigger, { operation = null, label = null, refreshToken = null } = {}) {
+  function matchesTrigger(
+    trigger,
+    { operation = null, context = null, refreshToken = null } = {},
+  ) {
     if (trigger.consumed) return false;
     if (trigger.operation !== null && trigger.operation !== operation) return false;
-    if (trigger.label !== null && !labelMatches(trigger.label, label)) return false;
+    if (trigger.label !== null) {
+      const matched =
+        trigger.fixture === "playlist-gone"
+          ? playlistNameMatches(trigger.label, context)
+          : labelMatches(trigger.label, context);
+      if (!matched) return false;
+    }
+    if (trigger.track !== null && !trackMatches(trigger.track, context)) return false;
     if (trigger.refreshToken !== null && trigger.refreshToken !== refreshToken) return false;
     return true;
   }
 
-  function takeFault(operation, { label = null, allowedFixtures = null, refreshToken = null } = {}) {
+  function takeFault(
+    operation,
+    { context = null, allowedFixtures = null, refreshToken = null } = {},
+  ) {
     const index = triggers.findIndex((trigger) => {
       if (allowedFixtures && !allowedFixtures.includes(trigger.fixture)) return false;
-      return matchesTrigger(trigger, { operation, label, refreshToken });
+      return matchesTrigger(trigger, { operation, context, refreshToken });
     });
     if (index === -1) return null;
     triggers[index].consumed = true;
@@ -551,12 +629,15 @@ export function createStub({
 
   function playlistContext(playlist, uris) {
     const labels = [];
+    const tracks = [];
     for (const uri of uris) {
       const trackId = trackIdFromUri(uri);
+      const track = trackId ? data.tracksById.get(trackId) : null;
+      if (trackId) tracks.push({ id: trackId, isrc: track?.isrc ?? null });
       const album = trackId ? findTrackAlbum(trackId) : null;
       if (album?.label) labels.push(album.label);
     }
-    return { labels, playlistName: playlist.name ?? "" };
+    return { labels, playlistName: playlist.name ?? "", tracks };
   }
 
   function playlistItems(playlist) {
@@ -834,12 +915,15 @@ export function createStub({
     const uris = Array.isArray(parsed.value.uris) ? parsed.value.uris : [];
 
     const fault = takeFault("playlist_add", {
-      label: playlistContext(playlist, uris),
+      context: playlistContext(playlist, uris),
       allowedFixtures: PLAYLIST_ADD_FIXTURES,
     });
     if (fault?.fixture === "quota-exceeded") return quotaError();
     if (fault?.fixture === "playlist-add-fail") {
       return apiError(500, "Playlist add failed");
+    }
+    if (fault?.fixture === "playlist-gone") {
+      return apiError(404, "Playlist not found");
     }
 
     playlist.uris.push(...uris);
@@ -912,7 +996,7 @@ export function createStub({
 }
 
 export function createServer({ stub = createStub() } = {}) {
-  return createHttpServer((request, response) => {
+  const server = createHttpServer((request, response) => {
     let body = "";
     request.setEncoding("utf8");
     request.on("data", (chunk) => {
@@ -937,6 +1021,12 @@ export function createServer({ stub = createStub() } = {}) {
       }
     });
   });
+  // The Node default closes idle sockets after 5s while the API's OkHttp pool
+  // keeps them for minutes, so a reused pooled connection fails the next write;
+  // hold idle connections open for the acceptance run's lifetime instead.
+  server.keepAliveTimeout = KEEP_ALIVE_TIMEOUT_MS;
+  server.headersTimeout = KEEP_ALIVE_TIMEOUT_MS + 1000;
+  return server;
 }
 
 const isMain = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;

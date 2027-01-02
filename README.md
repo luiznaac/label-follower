@@ -2,7 +2,7 @@
 
 Keep up with the record labels you follow on Spotify: label-follower finds new tracks they've released and builds a Spotify playlist out of them automatically, instead of you checking each label's page by hand.
 
-![label-follower Explorer screen showing a fixture track, the label's recent catalogue and the newly discovered tracks](docs/assets/primary-screen.png)
+![label-follower Seguir um selo screen showing the track input, the resolved label signature to follow and the followed-labels table](docs/assets/primary-screen.png)
 
 ## Quickstart
 
@@ -58,7 +58,7 @@ The backend owns the Spotify integration, the label and track store, and the pla
 - Live Spotify needs a real app client secret — it rejects a fake value. Offline acceptance does not: the [acceptance runbook](docs/runbooks/acceptance.md) points the API at the in-repo Spotify stub, which accepts a dev-only fixture secret.
 - Soundeo lookup runs through an authenticated Soundeo web session: `SOUNDEO_EMAIL` and `SOUNDEO_PASSWORD` come from the environment with no defaults, and a missing or rejected credential fails a Soundeo run loudly with `soundeo_unavailable` before any track is touched. The lookup reads Soundeo's search-results page at human ~1 request/second pacing (knowingly crossing robots.txt's `/search` disallow for a single-user human-paced lookup); `SOUNDEO_BASE_URI` overrides the base URL for a local stub. See the [Soundeo runbook](docs/runbooks/soundeo.md).
 - The Spotify app, its redirect URI and the client secret are a manual third-party setup — see the [Spotify app runbook](docs/runbooks/spotify-app.md).
-- The Consolidate flow creates playlists on the Spotify account the backend holds, so only that account can consolidate.
+- **One playlist per label, no unfollow.** Consolidate creates and updates playlists on the Spotify account the backend holds, so only that account can consolidate; there is no unfollow, playlist rename or second playlist per label, and a manually deleted label playlist comes back with only the newly discovered tracks. The [domain glossary](CONTEXT.md) defines **Label playlist** and **New track**.
 - The UI is dark-only, so the primary screenshot is a dark-theme capture; there is no light theme to capture.
 - The repo description, topics and social preview are a one-time page setup; the social preview is a manual upload from the same screenshot — see the [repo page runbook](docs/runbooks/repo-page.md).
 - Dependabot auto-merge needs two repository settings this repo does not encode: native auto-merge enabled, and a ruleset requiring at least one status check (`backend` and `frontend`). Until both exist the workflow holds every PR; see [docs/code-map.md](docs/code-map.md) → Dependabot auto-merge.
@@ -66,7 +66,7 @@ The backend owns the Spotify integration, the label and track store, and the pla
 ## Docs
 
 - [Repository conventions](AGENTS.md) — open it when you need the repo layout, tooling and cross-cutting rules.
-- [Domain glossary](CONTEXT.md) — open it when a term (label, catalog, new track) needs a precise meaning.
+- [Domain glossary](CONTEXT.md) — open it when a term (label, follow, new track, label playlist) needs a precise meaning.
 - [Code map](docs/code-map.md) — open it when you need the modules, seams and entry points.
 - [Backend conventions](backend/AGENTS.md) — open it before changing the Kotlin service.
 - [Frontend conventions](frontend/AGENTS.md) — open it before changing the SPA.

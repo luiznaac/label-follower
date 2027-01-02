@@ -42,6 +42,13 @@ const REQUIRED_HTTP_INTENTS = [
   "status-after-revocation",
   "reconnect-spotify-exchange",
   "consolidate-partial-failure-502",
+  "consolidate-resume-open-run",
+  "consolidate-rerun-no-new",
+  "candidate-confirm-vault",
+  "consolidate-append-on-new",
+  "candidate-confirm-arcane",
+  "consolidate-deleted-playlist-recovery",
+  "consolidate-after-recovery-rerun",
   "disconnect-spotify",
 ];
 const REQUIRED_BROWSER_INTENTS = [
@@ -52,13 +59,17 @@ const REQUIRED_BROWSER_INTENTS = [
   "consolidate-connected",
   "consolidate-revoked-401",
   "consolidate-reconnect",
+  "label-candidates-open",
+  "label-candidates-confirm",
+  "label-candidates-pending-count",
+  "consolidate-open-after-candidates",
   "consolidate-failed-row",
+  "consolidate-failed-message",
   "consolidate-success-rows",
   "consolidate-run",
   "consolidate-no-new-row",
-  "label-candidates-open",
-  "label-candidates-confirm",
-  "consolidate-conflict-tab",
+  "label-candidates-reopen",
+  "label-candidates-select",
   "label-candidates-bulk-reject",
   "follow-open",
   "follow-fill-input",
@@ -67,6 +78,10 @@ const REQUIRED_BROWSER_INTENTS = [
   "follow-followed-row",
   "follow-refill",
   "follow-reresolve",
+  "consolidate-conflict-open",
+  "consolidate-conflict-hold",
+  "consolidate-conflict-tab-open",
+  "consolidate-conflict-tab",
 ];
 
 const SURFACES = ["HTTP", "Browser", "Terminal"];
@@ -148,6 +163,7 @@ test("the acceptance runbook keeps its boot order and injects the acceptance con
     "refresh-invalid-grant",
     "playlist-add-fail",
     "playlist-add-hold",
+    "playlist-gone",
   ]) {
     assert.ok(fixtures.includes(fixture), `runbook fixtures must arm ${fixture}`);
   }
@@ -159,8 +175,13 @@ test("the acceptance seed is idempotent and pre-loads the new schema fixtures", 
   for (const needle of [
     "Fixture Label",
     "Fixture Label Vault",
+    "Arcane Single",
+    "Fixture Label Encore",
     "INSERT INTO label_candidate",
     "album-fixture-3",
+    "album-arcane-1",
+    "album-fixture-4",
+    "album-reject-1",
     "USFIX2300001",
     "CAMON2300001",
   ]) {
