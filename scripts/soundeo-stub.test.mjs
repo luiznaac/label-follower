@@ -62,3 +62,15 @@ test("search requires the session cookie and returns the fixture tracklist rows"
   assert.equal(empty.status, 200);
   assert.doesNotMatch(empty.body, /trackitem/);
 });
+
+test("configured queries return an unparseable page without tracklist rows", () => {
+  const stub = createStub({ unparseableQueries: ["Broken Lookup Broken Artist"] });
+  const cookie = login(stub);
+
+  const broken = call(stub, "GET", "/search?q=Broken%20Lookup%20Broken%20Artist", {
+    headers: { cookie },
+  });
+  assert.equal(broken.status, 200);
+  assert.doesNotMatch(broken.body, /class="tracklist"/);
+  assert.doesNotMatch(broken.body, /trackitem/);
+});

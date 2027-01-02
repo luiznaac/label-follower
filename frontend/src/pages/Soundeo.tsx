@@ -277,19 +277,24 @@ function UnresolvedTray({ outcomes }: { outcomes: SoundeoTrackOutcome[] }) {
       {outcomes.length === 0 ? (
         <p className="mt-1 text-xs text-neutral-500">Nenhuma faixa pendente.</p>
       ) : (
-        <ul className="mt-2 space-y-1">
-          {outcomes.map((track) => (
-            <li
-              key={track.spotifyId}
-              data-testid="soundeo-unresolved-row"
-              className="flex flex-wrap items-baseline gap-x-2 text-sm"
-            >
-              <span className="font-medium text-neutral-100">{track.name}</span>
-              <span className="text-xs text-neutral-400">{track.artists.join(", ")}</span>
-              <span className="text-xs text-amber-400">{soundeoReasonLabel(track.reason)}</span>
-            </li>
-          ))}
-        </ul>
+        <>
+          <p data-testid="soundeo-tray-hint" className="mt-1 text-xs text-neutral-400">
+            As faixas não verificadas continuam na pick; rode de novo para tentar.
+          </p>
+          <ul className="mt-2 space-y-1">
+            {outcomes.map((track) => (
+              <li
+                key={track.spotifyId}
+                data-testid="soundeo-unresolved-row"
+                className="flex flex-wrap items-baseline gap-x-2 text-sm"
+              >
+                <span className="font-medium text-neutral-100">{track.name}</span>
+                <span className="text-xs text-neutral-400">{track.artists.join(", ")}</span>
+                <span className="text-xs text-amber-400">{soundeoReasonLabel(track.reason)}</span>
+              </li>
+            ))}
+          </ul>
+        </>
       )}
     </section>
   );
